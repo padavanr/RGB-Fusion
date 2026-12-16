@@ -11,8 +11,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 3101,
-      "sha256": "cb7dafc3843ed1191730d5853ea943935b44fa24c4ff2129edb73cf889b55291"
+      "bytes": 3046,
+      "sha256": "fda194396d5c42b73f71bef6abe57227eb40680d5755d49aa698d39f987c1907"
     },
     {
       "path": "AGENTS.md",
@@ -528,6 +528,11 @@
       "path": "installer/FolderPicker.cs",
       "bytes": 3423,
       "sha256": "8c60d56ba6d42e79d2b7490b24f53e20fd1df7e31abf5fc2ad970b1fcbcbcd17"
+    },
+    {
+      "path": "installer/FusionDownload.cs",
+      "bytes": 19783,
+      "sha256": "e5a0b44f62c94298fe62aec5432d6bcf7dc8f1db8f954d3f90472627a905ce1c"
     },
     {
       "path": "installer/Launcher.cs",
