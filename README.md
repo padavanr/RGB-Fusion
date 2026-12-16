@@ -1,16 +1,18 @@
 # <img src="assets/rgbmocap-icon.png" width="46" alt=""> RGB Fusion
 
+**[Download RGB Fusion for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe)** · 68.36 GB offline ZIP · [Release files and checksums](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.0.0)
+
 [Windows guide](docs/FUSION_EN.md#first-launch) · [Motion samples](#motion-samples) · [Characters](docs/FUSION_EN.md#characters) · [Test results](docs/TESTS.md) · [Release notes](docs/PUBLIC_BETA.md) · [Author and support](#author-and-support)
 
 Turn a video into an animated character. Review the take on a floor grid, adjust how the hands and feet make contact, then export an FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
 ![The same dance on Manny, the reconstructed performer and Quinn in RGB Fusion](docs/media/workspace.png)
 
-> The Windows package is uploading to [Releases](https://github.com/padavanr/RGB-Fusion/releases). GitHub’s **Code → Download ZIP** contains the source code only.
-
 ## First take
 
-Use **RGB Fusion.zip** on Windows x64 with an NVIDIA GPU, a current driver and OpenGL 4.3. The archive includes the [models and runtimes for this build](docs/PUBLIC_BETA.md#components-and-use). Capture, face tracking, character preview and FBX export run offline from the same folder. No extra software or accounts are required.
+Open **RGB.Fusion.Download.exe** and choose **Save ZIP**. It assembles the GitHub release files into one **RGB Fusion.zip** and checks its SHA-256. To resume, choose the same location and file name. GitHub’s **Code → Download ZIP** gives you the source code only.
+
+Use Windows x64 with an NVIDIA GPU, a current driver and OpenGL 4.3. The archive includes the [models and runtimes for this build](docs/PUBLIC_BETA.md#components-and-use). Capture, face tracking, character preview and FBX export run offline from the same folder. No extra software or accounts are required.
 
 1. Extract the entire ZIP to a short, writable path on a local NTFS drive. The extracted files take about **80 GB**. We recommend **100 GB of free space** in addition to the ZIP.
 2. Open **RGB Fusion\RGB Fusion.exe**. Keep `Start here.txt` and `App` beside it. On first launch, Fusion checks the models and updates local paths automatically.

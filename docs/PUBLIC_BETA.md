@@ -8,12 +8,19 @@ RGB Fusion takes a video through capture, character preview and FBX export on on
 
 ## Windows package
 
+**[Download RGB Fusion for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe)** · [All release files](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.0.0)
+
+Choose **Save ZIP** and pick a local folder. The download can be paused and resumed by choosing the same path. The download tool checks the finished archive automatically. You only need the tool to get the ZIP. RGB Fusion itself runs offline.
+
 | File | Contents |
 |---|---|
+| [`RGB.Fusion.Download.exe`](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe) | Windows download tool. Saves one ZIP and verifies it. |
 | `RGB Fusion.zip` | Ready-to-run Windows build with local runtimes, model files and character presets. |
-| `SHA256SUMS.txt` | SHA-256 checksum for the Windows ZIP. |
+| [`SHA256SUMS.txt`](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/SHA256SUMS.txt) | SHA-256 checksums for the ZIP, download tool and individual parts. |
 
-The Windows launcher is unsigned. An optional SHA-256 checksum is provided for file verification.
+Both Windows executables are unsigned. The [download tool source](../installer/FusionDownload.cs) is included in this repository.
+
+For a manual download, take all 35 numbered files from the same release and join them in binary order from **.001** through **.035**. The result should be **68,362,342,373 bytes**. Verify the SHA-256 before extraction. GitHub’s source archives contain the code only.
 
 Use a short, writable path on a local NTFS drive. The offline build takes about **80 GB** after extraction. We recommend **100 GB of free space** in addition to the ZIP. Keep earlier installations in separate folders.
 

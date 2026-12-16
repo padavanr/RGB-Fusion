@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 6881,
-      "sha256": "63af30735382ea0381a04c3315d5b8098f8bcb550053d2888fabe21b5c2abb35"
+      "bytes": 7205,
+      "sha256": "aa089d80685cf37011b150e6a8f72e76eff4363fecbc7484ad40ac85d699b472"
     },
     {
       "path": "RGBMoCap.cmd",
@@ -256,13 +256,13 @@
     },
     {
       "path": "docs/FUSION_EN.md",
-      "bytes": 8272,
-      "sha256": "32d783f16e927066b4d5f2e81aa4401de888f24414d8d9bbeee209d7c62d1429"
+      "bytes": 8623,
+      "sha256": "4517982092bcffd8a44dfb33f35273d4ae6676f16d0788cb96a9ef4b7b37eeb9"
     },
     {
       "path": "docs/FUSION_RU.md",
-      "bytes": 16549,
-      "sha256": "3b47a58d7d0e75c7644451c5c9b1b7b35bf085ce9c9b3df05ddd41558d3a612c"
+      "bytes": 17099,
+      "sha256": "e3ae94d6c04166d473ba688d77330e761c0af0f0aa72e6c70f2650deffb82a9d"
     },
     {
       "path": "docs/MAMMA.md",
@@ -281,8 +281,8 @@
     },
     {
       "path": "docs/PUBLIC_BETA.md",
-      "bytes": 3503,
-      "sha256": "faf5d255fd3d00d8d3980837ab67f4dafe932579bc9feccc60f294a54f9b2d61"
+      "bytes": 4548,
+      "sha256": "b16d5a6438b53c5811808b695bc84e3dfb88d3b0f94a4340186e99285b41ffaf"
     },
     {
       "path": "docs/REFERENCES.md",

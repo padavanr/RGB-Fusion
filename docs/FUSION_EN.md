@@ -8,6 +8,8 @@
 
 Use **RGB Fusion.zip** for the ready-to-run Windows build. You need Windows x64, an NVIDIA GPU with a current driver and OpenGL 4.3 support. The extracted folder occupies about **80 GB**. We recommend **100 GB of free space** in addition to the ZIP. Allow extra space for large projects.
 
+[Download RGB Fusion for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe) and choose **Save ZIP**. The download tool saves one **RGB Fusion.zip** (68.36 GB) and checks it automatically. To resume an interrupted transfer, select the same folder and file name. If you already have the ZIP, start below.
+
 ### Offline Windows ZIP
 
 1. Extract the **entire archive** to a short, writable path on a local NTFS drive, such as `D:\Tools`. Use a new folder if you already have another version.
