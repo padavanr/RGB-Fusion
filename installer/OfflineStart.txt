@@ -1,0 +1,33 @@
+﻿RGB Fusion
+Windows x64  /  NVIDIA GPU  /  OpenGL 4.3
+
+1. Extract the entire ZIP into a short, writable folder on a local NTFS drive.
+2. Open RGB Fusion.exe. Wait for the first model check to finish.
+3. Open a video, click Run RGB Fusion, then Export FBX.
+
+All models and tools for this build are included. You can work offline.
+Keep App next to RGB Fusion.exe. Allow about 80 GB plus room for projects.
+The first check may take several minutes. Use a current NVIDIA driver.
+Multi-camera capture requires an NVIDIA GPU with compute capability 12.0.
+
+Language    English by default. Choose Language → Русский and restart to switch.
+Guide       App\docs\FUSION_EN.md
+Terms       App\LICENSE and App\THIRD_PARTY_NOTICES.md
+ExMR is limited to educational, research and nonprofit use.
+
+RGB Fusion
+
+1. Распакуйте архив целиком в папку с коротким путём на локальном диске NTFS.
+2. Запустите RGB Fusion.exe и дождитесь проверки моделей.
+3. Откройте видео, нажмите «Запустить RGB Fusion», затем «Экспорт FBX».
+
+Все модели и компоненты этой версии уже в архиве. Интернет не нужен.
+Оставьте папку App рядом с RGB Fusion.exe. Для распаковки потребуется
+около 80 ГБ и дополнительное место для проектов. Первая проверка может
+занять несколько минут. Нужен актуальный драйвер NVIDIA. Для работы
+с несколькими камерами требуется видеокарта NVIDIA с Compute Capability 12.0.
+
+Язык          Language → Русский. Затем перезапустите программу.
+Руководство   App\docs\FUSION_RU.md
+Условия       App\LICENSE и App\THIRD_PARTY_NOTICES.md
+ExMR предназначен для обучения, исследований и некоммерческого использования.

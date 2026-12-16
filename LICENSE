@@ -1,5 +1,7 @@
 MIT License
 
+Copyright (c) 2026 RGB MoCap contributors
+Copyright (c) 2026 RGB Fusion contributors
 Copyright (c) 2026 padavanr
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,3 +21,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------------------------------------------
+Scope and third-party components
+
+The MIT grant above applies to original code and documentation contributed to
+RGB MoCap and RGB Fusion. It does not relicense third-party code, modifications derived from
+third-party code, dependencies, model weights, registered body models or other
+external assets, wherever they are located. Those materials retain their
+respective licenses and notices.
+
+See THIRD_PARTY_NOTICES.md for the major components and model conditions.
+This file does not grant permission to redistribute restricted materials or
+resolve copyleft obligations for a combined application distribution.

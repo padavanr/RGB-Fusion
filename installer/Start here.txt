@@ -1,0 +1,46 @@
+RGB Fusion                                      v5.0.0-beta.1
+Windows x64  /  NVIDIA GPU  /  OpenGL 4.3
+
+1. Extract the entire ZIP to a short path on a local drive. Keep the App
+   folder next to RGB Fusion.exe. Do not unpack over a previous installation.
+2. Start RGB Fusion.exe and choose Install components. Setup needs internet
+   access and about 35 GB of free space, plus room for models and projects.
+3. In Editing tools > Model Manager, set up FlowHMR and ExMR. Use Download All
+   for public files. Import the remaining files under your own provider terms.
+4. Open a video. Choose Run RGB Fusion, then choose a character and export FBX.
+   Use Advanced > Original FPS for constant-rate 60 fps video.
+
+Setup help       App\docs\FUSION_EN.md
+Setup retry      App\install.cmd
+Backup launcher  App\RGBMoCap.cmd (after installation)
+Test results     App\docs\TESTS.md
+Licenses         App\LICENSE and App\THIRD_PARTY_NOTICES.md
+
+The launcher is unsigned. Verify the archive using the published SHA-256 sum.
+ExMR is limited to educational, research and nonprofit use. Review component
+terms before use. Model files and the Mixamo character are separate downloads.
+
+------------------------------------------------------------------------
+
+RGB Fusion
+Windows x64  /  видеокарта NVIDIA  /  OpenGL 4.3
+
+1. Полностью распакуйте архив в новую папку с коротким путём на локальном
+   диске. Оставьте папку App рядом с RGB Fusion.exe.
+2. Запустите RGB Fusion.exe и нажмите «Установить». Потребуются интернет
+   и около 35 ГБ свободного места. Для моделей и проектов нужно больше.
+3. В диспетчере моделей откройте вкладки FlowHMR и ExMR. Загрузите общедоступные
+   файлы, затем импортируйте остальные с учётом условий правообладателей.
+4. Откройте видео, запустите захват движения и выберите персонажа.
+   Экспортируйте анимацию в FBX. Для видео с постоянной частотой 60 кадров/с
+   выберите исходную частоту кадров в дополнительных настройках.
+
+Инструкция             App\docs\FUSION_RU.md
+Повторная установка    App\install.cmd
+Запуск после установки App\RGBMoCap.cmd
+Условия использования  App\LICENSE и App\THIRD_PARTY_NOTICES.md
+
+У приложения нет цифровой подписи. Проверьте контрольную сумму SHA-256 архива.
+ExMR разрешено использовать в учебных, исследовательских и некоммерческих
+целях. Ознакомьтесь с условиями остальных компонентов. Файлы моделей и
+персонажа Mixamo загружают отдельно.
