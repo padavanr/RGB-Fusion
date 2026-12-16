@@ -531,8 +531,8 @@
     },
     {
       "path": "installer/FusionDownload.cs",
-      "bytes": 19783,
-      "sha256": "e5a0b44f62c94298fe62aec5432d6bcf7dc8f1db8f954d3f90472627a905ce1c"
+      "bytes": 21107,
+      "sha256": "e66319c3424e2c025d5ee6c80c27f0cfbfd75789283a8f292dffd1fd4dafcb96"
     },
     {
       "path": "installer/Launcher.cs",

@@ -10,6 +10,7 @@ using System.IO;
 using System.Net;
 using System.Net.Cache;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -191,6 +192,27 @@ namespace RGBFusion {
             return Verify(file);
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct ByHandleFileInformation {
+            public uint FileAttributes;
+            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime, LastAccessTime, LastWriteTime;
+            public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+                                                      out ByHandleFileInformation info);
+
+        static void CheckPartial(FileStream output) {
+            // Check the exclusive write handle itself before appending or repairing any bytes.
+            ByHandleFileInformation info;
+            if (!GetFileInformationByHandle(output.SafeFileHandle, out info))
+                throw new IOException("Cannot check the partial file. Choose a local NTFS drive.",
+                    new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            if (info.NumberOfLinks != 1)
+                throw new IOException("The partial file must have exactly one hard link. Choose a different name.");
+        }
+
         internal void Save(string file) {
             stop.ThrowIfCancellationRequested();
             file = Path.GetFullPath(file);
@@ -207,6 +229,7 @@ namespace RGBFusion {
                 throw new IOException("Choose a local drive that supports large files, such as NTFS.");
             using (var output = new FileStream(temp, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,
                                                1024 * 1024, FileOptions.SequentialScan)) {
+                CheckPartial(output);
                 if (output.Length > total) throw new IOException("The partial file is too large. Choose a different name.");
                 if (drive.AvailableFreeSpace < total - output.Length)
                     throw new IOException("This drive needs more free space to finish the ZIP.");
