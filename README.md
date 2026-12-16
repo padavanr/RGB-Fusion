@@ -21,7 +21,7 @@ For 60 fps footage or face tracking, open **More tools → Capture settings**. F
 
 ## Motion samples
 
-The left column shows the recording. Open a character preview for the full 1080p take. The virtual camera stays fixed so you can follow the performer across the grid. The small loops play at about 12 fps and may start at different times.
+The left column shows the recording. Open a character preview for the full 1080p take. The virtual camera stays fixed so you can follow the performer across the grid. Each pair of previews plays at about 12 fps. Your browser may start the two clips at different times.
 
 | Recording | RGB Fusion · 1080p |
 |:---:|:---:|
@@ -31,7 +31,7 @@ The left column shows the recording. Open a character preview for the full 1080p
 | Chui Quan · kicks and recovery | [UE5 Quinn · 30 fps](docs/media/kicks.mp4) |
 | [![Burpee](docs/media/burpee-source.gif)](docs/REFERENCES.md) | [![Burpee on Xbot](docs/media/burpee.gif)](docs/media/burpee.mp4) |
 | Burpee · palm support | [Mixamo Xbot · 29.97 fps](docs/media/burpee.mp4) |
-| [Original boxing recording ↗](https://github.com/iv4n-ga6l/BoxingWithML/blob/main/video.mp4) <br> First seven seconds · waist up | [![Boxing on the UE4 Mannequin](docs/media/boxing.gif)](docs/media/boxing.mp4) |
+| [![Boxing recording, first seven seconds](docs/media/boxing-source.gif)](https://github.com/iv4n-ga6l/BoxingWithML/blob/main/video.mp4) | [![Boxing on the UE4 Mannequin](docs/media/boxing.gif)](docs/media/boxing.mp4) |
 | Boxing · wrapped hands | [UE4 Mannequin · 60 fps](docs/media/boxing.mp4) |
 | [![Ballet](docs/media/ballet-source.gif)](docs/REFERENCES.md) | [![Ballet on Quinn](docs/media/ballet.gif)](docs/media/ballet.mp4) |
 | Ballet · turns in a wide shot | [UE5 Quinn · 25 fps](docs/media/ballet.mp4) |
@@ -42,9 +42,9 @@ The left column shows the recording. Open a character preview for the full 1080p
 
 ## Hands and landings
 
-[![Before and after contact correction on Xbot and Manny](docs/media/contacts.jpg)](docs/media/contacts.mp4)
+[![Hand and foot contact on Xbot and Manny, before and after correction](docs/media/contacts.webp)](docs/media/contacts.mp4)
 
-[Watch the 15.5 s comparison](docs/media/contacts.mp4) · [Palm support](docs/TESTS.md#contacts-and-occlusion) · [Landing measurements](docs/TESTS.md#landings)
+[Watch in 1080p · 60 fps](docs/media/contacts.mp4) · [Palm support](docs/TESTS.md#contacts-and-occlusion) · [Landing measurements](docs/TESTS.md#landings)
 
 On frame 56 of the burpee, the base of Xbot’s right palm was 208 mm above the floor. After correction the gap was 4.2 mm. The comparison also shows Manny landing at 30 and 60 fps. Each pair uses the same input motion.
 

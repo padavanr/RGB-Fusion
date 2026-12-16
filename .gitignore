@@ -143,6 +143,7 @@ third_party/**/.git/
 !/docs/media/ballet-source.gif
 !/docs/media/ballet.gif
 !/docs/media/ballet.mp4
+!/docs/media/boxing-source.gif
 !/docs/media/boxing.gif
 !/docs/media/boxing.mp4
 !/docs/media/burpee-source.gif
@@ -150,6 +151,7 @@ third_party/**/.git/
 !/docs/media/burpee.mp4
 !/docs/media/contacts.jpg
 !/docs/media/contacts.mp4
+!/docs/media/contacts.webp
 !/docs/media/kicks-source.gif
 !/docs/media/kicks.gif
 !/docs/media/kicks.mp4

@@ -11,8 +11,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 3046,
-      "sha256": "fda194396d5c42b73f71bef6abe57227eb40680d5755d49aa698d39f987c1907"
+      "bytes": 3104,
+      "sha256": "d108e4db11f2ea6845f0239d2f58e9b657f21e9e3d33ea1895cf18b9451da949"
     },
     {
       "path": "AGENTS.md",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 6833,
-      "sha256": "44b5732807004a536798f7698e1b409f9feedb9ff7706bee78e29e07193fb7ac"
+      "bytes": 6881,
+      "sha256": "63af30735382ea0381a04c3315d5b8098f8bcb550053d2888fabe21b5c2abb35"
     },
     {
       "path": "RGBMoCap.cmd",
@@ -286,8 +286,8 @@
     },
     {
       "path": "docs/REFERENCES.md",
-      "bytes": 3174,
-      "sha256": "0db0892ab48713fb772c44510c8a980760168d3a39a5b24b9bf5de34e5f66a17"
+      "bytes": 3469,
+      "sha256": "3378e2f7978a4459ec4e112167e5458f384e8452a377a452488fa02981900f7e"
     },
     {
       "path": "docs/TESTS.md",
@@ -360,6 +360,11 @@
       "sha256": "1b794d8b09ba76ffcedf470ddf14a4a5f7cff0998b8208f2c6c447148ab0aaa3"
     },
     {
+      "path": "docs/media/boxing-source.gif",
+      "bytes": 5198225,
+      "sha256": "7e7f3cab27697ce74ee840e0caf0d8d722185fd57d4347343712d73677948028"
+    },
+    {
       "path": "docs/media/boxing.gif",
       "bytes": 2410006,
       "sha256": "7fba4af1ffb4378c6a04f797033acf12b241f0e6ae7cb7564a11929d744efd93"
@@ -393,6 +398,11 @@
       "path": "docs/media/contacts.mp4",
       "bytes": 3914719,
       "sha256": "7db2bc00978d985a03224834ccd2df411dc9fd2a67e157e6d917e6d88c2ed7e5"
+    },
+    {
+      "path": "docs/media/contacts.webp",
+      "bytes": 2293490,
+      "sha256": "2fdfd42b5e098a7572b08e736c0bad6227d4401882c2e1eb1d18b00ceaf1ea97"
     },
     {
       "path": "docs/media/kicks-source.gif",
