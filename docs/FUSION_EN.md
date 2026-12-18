@@ -8,13 +8,16 @@
 
 Use **RGB Fusion.zip** for the ready-to-run Windows build. You need Windows x64, an NVIDIA GPU with a current driver and OpenGL 4.3 support. The extracted folder occupies about **80 GB**. We recommend **100 GB of free space** in addition to the ZIP. Allow extra space for large projects.
 
-[Download RGB Fusion for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe) and choose **Save ZIP**. The download tool saves one **RGB Fusion.zip** (68.36 GB) and checks it automatically. To resume an interrupted transfer, select the same folder and file name. If you already have the ZIP, start below.
+[Download RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe) for 5.1.0. Check the SHA-256 in the [release notes](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.0). If Fusion is already extracted, skip to [updating your copy](#updating-an-extracted-500-installation).
+
+For a first installation, use the ZIP option in the same window and choose **Save ZIP**. It assembles the original 68.36 GB offline archive and verifies it. To resume, choose the same path. If you have the ZIP, use it.
 
 ### Offline Windows ZIP
 
 1. Extract the **entire archive** to a short, writable path on a local NTFS drive, such as `D:\Tools`. Use a new folder if you already have another version.
 2. Open `RGB Fusion` and read `Start here.txt`. Leave the `App` folder beside `RGB Fusion.exe`.
-3. Double-click `RGB Fusion.exe`. On first launch, Fusion checks the included model files and updates local paths for this folder. Let the check finish. All files for the included workflows are already in the archive.
+3. Return to the update window, select the extracted folder and install 5.1.0.
+4. Double-click `RGB Fusion.exe`. On first launch, Fusion checks the included model files and updates local paths for this folder. Let the check finish. All files for the included workflows are already in the archive.
 
 RGB Fusion starts in English. To use Russian, choose **Language → Русский** and restart the app. Your choice is saved in this copy of RGB Fusion.
 
@@ -22,9 +25,22 @@ To move the application, close it and move the entire `RGB Fusion` folder. Start
 
 The [release notes](PUBLIC_BETA.md#components-and-use) describe the included components. The [MIT license](../LICENSE) covers original contributions. Third-party files retain their [own terms](../THIRD_PARTY_NOTICES.md). Inclusion in the ZIP does not grant permission to redistribute them separately.
 
+### Updating an extracted 5.0.0 installation
+
+Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe) and drop the folder that contains `RGB Fusion.exe` and `App` into the window. Check the counts and select **Install 5.1.0**. The first update is manual. It needs no additional download. Backups go to `App\.setup`. If interrupted, rerun the same patch. If a file differs from a known version, preserve your edits and check the folder.
+
+After installation, **Help → RGB Fusion updates** shows the installed version. The patched Windows build enables two independent options by default.
+
+- **Check and download at startup** checks GitHub Releases in the background and downloads a small patch when a newer version is available. Fusion verifies the manifest signature, patch size and SHA-256. Projects and recordings stay on your computer. You can work offline as usual. Clear this option to prevent automatic network requests.
+- **Install on exit** applies the verified patch after you close Fusion normally. The new version takes effect on the next launch. A background update never closes your session.
+
+Use **Check for updates…** for a manual check. You can cancel a download from the same menu. Once the patch is ready, let processing finish, save your work, choose **Install … and exit…** and confirm. To postpone installation beyond this session, clear **Install on exit**.
+
 ### First take
 
-Click **Open video**, then **Run RGB Fusion**. The default is 30 fps. Travel and foot contacts are automatic. For new clips up to 15 seconds long, Fusion checks the background for a stationary camera. Longer or ambiguous shots use camera tracking. When the take is ready, click **Export FBX** and choose a file name. Use **Choose character** first if you want to apply the animation to another skeleton. Single-character FBX export includes the mesh by default. **File → Export** opens the full set of options. [See the workspace](media/workspace.png).
+In the updated version, start with **Choose character** or **Open video**. Check the name on the character button and click **Run RGB Fusion**. With one performer selected, Fusion applies the motion to your character automatically when processing finishes. Opening a new clip in this session keeps the selected model and its bone mapping. Opening a saved project restores its own characters. You can also choose a character after processing.
+
+The default is 30 fps. Travel and foot contacts are automatic. For new clips up to 15 seconds long, Fusion checks the background for a stationary camera. Longer or ambiguous shots use camera tracking. When the take is ready, click **Export FBX** and choose a file name. Single-character FBX export includes the mesh by default. **File → Export** opens the full set of options. [See the workspace](media/workspace.png).
 
 ### Startup checks
 
@@ -48,9 +64,34 @@ New takes use the corrections automatically. Opening a saved project preserves i
 - **Fingers.** Leave a few clear frames before a hand passes behind the body. Fusion can hold the last reliable finger pose while the wrist moves. The pose updates once the new grip is visible.
 - **Contact.** Corrections depend on the target geometry. Check palm support, crossed fingers and loose sleeves in slow motion. Hands and sleeves can still intersect in the [dance test](TESTS.md#contacts-and-occlusion).
 
+### Manual tracking of a straight handle
+
+For a typical capture, use [automatic grip fitting](#props). The steps below cover optional tracking of a Rod object.
+
+1. After processing the take, click **Track Object** and choose **Rod**. Mark the grip first, then the far tip and track the object.
+2. Right-click the object in the list. Enable **Fit Rod to Hand** on just one rod per performer. For multiple performers, choose the correct person under **Contact**.
+3. For a uniform handle, choose **Handle diameter…**. Enter **12–70 mm** or **0** to estimate the diameter from the object's dimensions. Confirming this setting clears any variable profile.
+4. For a handle that varies in thickness, right-click **Rod** and choose **Handle profile…**. Enter three diameters from **12 to 70 mm** along the object's local axis, in order from **Start (−Y)** through **Middle** to **End (+Y)**. For example, **24 / 36 / 24 mm** gives the handle a thicker middle. The diameter changes linearly between these points.
+
+**Automatic grip.** Select the object and check both hand tracks on the timeline. Fusion marks intervals where the left hand, right hand or both hands hold the rod. When both contacts are reliable, it aligns the shaft to both palms. With mapped finger bones, Fusion adjusts the fingers of each hand independently. As a hand slides along a variable profile, Fusion uses the widest section within 55 mm on either side of the palm centre. A steep taper can leave a small gap under some fingers.
+
+During a hand change, Fusion opens a gap between the thumb and the other fingers to let the handle pass. This requires three mapped bones per digit, a character mesh and a continuous object track. Check the start and end of the grip, especially if the object left the camera's view.
+
+**Manual adjustment.** Drag across an empty part of a hand track to add an interval. Drag an edge to resize it or the middle to move it. **Delete** removes the selected interval. Overlap the two intervals for a shared grip. During a hand change, keep only the supporting hand active until the other returns. To restore automatic timing for one hand, right-click its track and choose **Reset This Track to Automatic**.
+
+The profile also applies to intervals you set manually on the **Rod** tracks. If the project has manual finger curl curves in `fusion_polish.json`, Fusion keeps those poses and skips automatic grip fitting for that take.
+
+Wait for the character to update after an edit. If needed, choose **Update character grip** from the object's menu. Check the fingers and shaft in slow motion, especially where one hand hides the other. Use **Export Object FBX…** to export the rod separately.
+
 ## Characters
 
 In the offline build, **Choose character** offers the reconstructed RGB surface, UE5 Manny, UE5 Quinn, the UE4 Mannequin and Mixamo Xbot. The body files needed to display the RGB surface are included. See the [character terms](../assets/mannequins/NOTICE.md).
+
+### Automatic motion cleanup
+
+When retargeting the original Fusion capture to a mannequin or mapped FBX, Fusion compares elbow and wrist paths with the recording, accounting for the character's arm lengths and shoulder width. It adjusts a free arm only when both paths become more accurate and stay smooth. Wrist orientation and contact intervals are preserved.
+
+For a new take, **Pulse** checks for wrist and body jitter. Fusion checks foot support and adds a **Pulse Auto** layer only if it measures an improvement. Existing layer stacks are preserved.
 
 ### Custom FBX
 
@@ -58,9 +99,46 @@ Open **Mannequins → Easy Mode** for a skinned FBX with one armature. Automatic
 
 Check [the mapping](media/mapping.png). To correct a match, select a role, then click a bone in the hierarchy on the right. Assign all 22 body roles. The 30 finger segments are optional. Inspect the rest pose and play a few frames with bent elbows and visible hands. Select the character and export animation alone or include its mesh. For native VRM and PMX files use the character importer.
 
+### Character Creator and iClone
+
+Both automatic mapping and **Character Creator / iClone** recognize the middle fingers `CC_Base_L_Mid1…3` and `CC_Base_R_Mid1…3` on standard CC skeletons. If a previous project saved only 24 of 30 finger assignments, add the FBX with a fresh mapping and retarget it. The original mapping stays in the project.
+
+Keep the texture folders next to the FBX or embed the textures. The viewport uses the Eye color or the same side's Cornea color, hides the auxiliary EyeOcclusion and TearLine layers and reads separate lash opacity maps. This simplification applies only to the preview.
+
 ### Mixamo
 
 Select Mixamo Xbot to preview a take immediately in the offline build. For another Mixamo character, load its FBX in [Easy Mode](#custom-fbx).
+
+## Props
+
+1. Select the character, open **Props** and choose **Load FBX / OBJ…**. Fusion suggests a grip from the recorded hands. Each take supports one prop. New captures skip the video search for objects.
+2. Click **Play** to review. Choose **Edit grip** to change the holding hand or use both hands. **Whole clip** replaces all handoffs. **From this frame** applies until the next handoff. Map the finger bones during character import for a more accurate fit.
+3. Press **E** and drag a ring around the selected hand. The red, green and blue rings rotate about local X, Y and Z. The outer ring rotates in the screen plane. Hold **Ctrl** for 15° steps or enter an exact angle in degrees.
+4. Click **Apply** to save. **Cancel** leaves the take unchanged. To clear a prop, click **Remove prop** and apply the change.
+
+### Grip controls
+
+- **Q** selects without moving. **W** moves along an axis or in the screen plane. **F** frames the prop. Hold **Alt** and drag with the left, middle or right button to orbit, pan or zoom.
+- Tap **D** to toggle hand linking or hold it during a drag to switch temporarily. With linking on, the prop moves with the holding hands. Turn it off to position one palm independently. Select **Model** to adjust mesh placement and scale. These offsets apply to the entire take.
+- **Esc** cancels a drag. **Ctrl+Z** undoes a change. **Ctrl+Y** restores it.
+
+### Review the motion
+
+In 5.1, Fusion accounts for both wrists when positioning a staff and uses the elbow and wrist to estimate sword tilt. It evaluates a short blade’s direction over the take. Check the grip when the hand is obscured.
+
+Saved takes keep their original grip calculation. Reload the prop to try the new grip. **Apply** replaces previous prop settings and handoff keys. Choose **Cancel** to keep the original take.
+
+Check **Reverse grip** on short blades. Fusion chooses one direction from the palm motion relative to the body. Hands alone cannot always reveal which way the tip points. For knives at least 10 cm long, models with known units retain their size. Fusion estimates the scale of unitless OBJ files. Reload the original model to replace a previously enlarged knife.
+
+A bow follows the holding wrist as a rigid prop. Use a straight string modeled as geometry for shape recognition. For a staff or a long sword, check when hands come together or one lets go. If necessary, set a grip change at that frame.
+
+Saved takes with video tracks, string deformation or magazine animation still play. Loading a new model starts a hand-driven grip without inheriting those tracks or movements.
+
+### Export to Maya
+
+When exporting your character to FBX, enable **Create prop joint** to bake motion onto a separate `RGB_Prop` joint under the character root. Export the skeleton with the mesh or just the animated skeleton. Check handoffs between frames in Maya.
+
+For Easy character FBX export, Blender reopens the temporary file and checks hierarchy, frame rate, key timing, bone transforms and the animated prop if included. A file that fails validation does not replace the target FBX. For credits and version, see **Help → About the authors…**.
 
 ## Several performers
 
@@ -84,3 +162,5 @@ Choose **File → Open synchronized cameras**. Load the matching calibration or 
 4. **MetaHuman · Live Link Face CSV** writes a sidecar for import. There is no direct DNA or Control Rig bake. Head and eye rotation fields and the unsupported tongue channel are zero. **ARKit · TXT** includes timing and tracking status. Inspect missed frames before delivery.
 
 A test character retained its jaw animation and facial shapes after FBX export and reimport. MetaHuman playback still needs testing in Unreal Editor.
+
+Fusion recognizes [CC Standard 60+ and Extended 140+](https://www.reallusion.com/character-creator/list-of-standard-and-extended-expression-morphs.pdf) and legacy iClone 7 naming from the FBX morphs. The numbers refer to the character's expression library. Capture supplies up to 52 channels. A single channel can drive several morphs, such as the four areas of the lips. **Match by name** fills unassigned channels and keeps manual bindings. For rigs with separate eye or jaw bones, bind their local axes manually.

@@ -11,6 +11,29 @@ BAKED_FACE_FORMATS = {'shape_keys': 'fbx', 'pmx_morphs': 'vmd'}
 
 def report(text):print('CHARACTER: '+text,flush=True)
 
+
+def _auto_pulse(anchors, profile, fps):
+    """Optional clean-up must never discard a completed character bake."""
+    from numpy.linalg import LinAlgError
+    last = -1
+
+    def progress(pct):
+        nonlocal last
+        if pct//10 > last:
+            last = pct//10
+            report(f'Pulse: checking motion {pct}%')
+
+    start = time.perf_counter()
+    try:
+        from ..motion_audit import automatic
+        profile, info = automatic(anchors,profile,fps,progress)
+    except (OSError, EOFError, BadZipFile, ValueError, TypeError, KeyError, IndexError,
+            ArithmeticError, RuntimeError, LinAlgError, MemoryError) as error:
+        report('Pulse unavailable: '+str(error))
+        info = dict(applied=False, reason='unavailable')
+    return profile, dict(info, seconds=round(time.perf_counter()-start,4))
+
+
 def invoke(mode,out,*args):
     command=[str(blender()),'-b','--factory-startup','--disable-autoexec','--threads','3','--python-exit-code','1','--python',str(Path(__file__).with_name('blender_entry.py')),'--',mode,str(out),*map(str,args)]
     env=dict(os.environ,PYTHONUTF8='1',PYTHONIOENCODING='utf-8')
@@ -50,6 +73,8 @@ def preview_face_weights(project, folder):
 def export_take(job, out, take, target, weights=None):
     folder = Path(job['animation']) / take['folder']
     options = dict(format=job.get('format', 'fbx'), include_mesh=job.get('include_mesh', True))
+    if job.get('prop_joint'):
+        options['prop_joint'] = True
     if weights is not None:
         options['face_weights'] = weights
         if job.get('face_rig') is not None:
@@ -184,7 +209,18 @@ def main(args):
             stream.reconfigure(encoding='utf-8', errors='backslashreplace')
     request=Path(args[args.index('--request')+1]);job=json.loads(request.read_text(encoding='utf8'))
     out=Path(job['output']);out.mkdir(parents=True,exist_ok=False);start=time.perf_counter()
-    if job['mode']=='export_group':
+    if job['mode']=='keyframe_base':
+        asset=Path(job['asset'])
+        for name in ('mixamo-rest.blend','mixamo-rig.json','mixamo-canonical.npz','import.json'):
+            shutil.copy2(asset/name,out/name)
+        invoke('keyframe_base',out,job['frames'],job['fps'])
+        result=dict(frames=job['frames'],fps=job['fps'])
+    elif job['mode']=='layer_anchors':
+        invoke('layer_anchors',out,job['folder'])
+        path=out/'animation-anchors.json'
+        atomic_json(Path(job['folder'])/path.name,json.loads(path.read_text(encoding='utf8')))
+        result={}
+    elif job['mode']=='export_group':
         from .group_export import publish_group
         result=publish_group(job, out)
     elif job['mode']=='adopt':
@@ -228,6 +264,7 @@ def main(args):
                 shutil.copy2(asset/name,folder/name)
             project=Path(take['project'])
             face = preview_face_weights(project, folder) if job.get('preview_face') else ()
+            fusion_initial = False
             if gemx_result.is_project(project):
                 from mocap.motion_tools import result_is_current
                 from mocap.gemx_correct import selected
@@ -250,16 +287,45 @@ def main(args):
                 report(f'Take {i+1}/{len(job["takes"])}: solving contact retargeting')
                 diagnostic=run(folder,kind)
                 from .fusion_polish import polish, verify_bake
+                fusion_initial = kind == 'mixamo' and job['result'] == 'initial' and (project/'rgb_fusion.json').is_file()
+                if fusion_initial:
+                    from .adaptive_retarget import adapt
+                    diagnostic['adaptive_arms'] = adapt(folder, take, receipt)
                 polish(project,folder,kind,receipt,job['result'])
+                if take.get('rod'):
+                    from .rod_bake import prepare_handle
+                    prepare_handle(folder,take,receipt)
                 report(f'Take {i+1}/{len(job["takes"])}: baking body bones')
                 invoke('bake',folder,kind,*face)
                 verify_bake(folder,receipt)
+                if receipt.get('rod') and take['rod'].get('trajectory'):
+                    from ..handle_grip import bake_shaft, refine_widths
+                    bake_shaft(folder, take, receipt)
+                    if refine_widths(folder, receipt):
+                        report('Fitting fingers to the final handle profile')
+                        invoke('bake',folder,kind,*face)
+                        verify_bake(folder,receipt)
+                        bake_shaft(folder, take, receipt)
+            if kind == 'mixamo':
+                from . import animation_layers as layers, contact_lock
+                anchors = layers.load_anchors(folder)
+                if anchors['frames'] != receipt['frames']:
+                    raise ValueError('Animation layers and retargeted clip differ in length.')
+                profile = take.get('layers') or dict(version=1, layers=[], contacts=contact_lock.settings(receipt['fps']))
+                layers.validate(profile, receipt['frames'], anchors['roles'])
+                if fusion_initial and take.get('layers') is None:
+                    profile, diagnostic['pulse'] = _auto_pulse(anchors,profile,receipt['fps'])
+                    # A prop is an explicit editing choice. Never scan footage or
+                    # add constraints to a new body capture behind the user's back.
+                atomic_json(folder/'animation-layers.json',profile)
             if face:
                 remove_export_temp(Path(io_path(face[0])))
             if stamp(map(Path,receipt['source_stats']))!=receipt['source_stats']:
                 raise RuntimeError('Source changed during retargeting. Apply your changes and retarget again.')
             atomic_json(folder/'receipt.json',dict(receipt,diagnostic=diagnostic))
             takes.append(dict(folder=f'take-{i}',start=take['start'],frames=receipt['frames'],fps=receipt['fps'],transform=take.get('transform'),source=take['project']))
+            if receipt.get('rod') and (folder/'handle-preview.npy').is_file():
+                takes[-1]['rod']=receipt['rod']
         result=dict(takes=takes,source_name=job['source_name'],result=job['result'])
     result['seconds']=time.perf_counter()-start
     atomic_json(out/'complete.json',result)

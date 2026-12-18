@@ -16,11 +16,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LABEL = 'RGB Fusion'
-VERSION = '5.0.0-beta.1'
+VERSION = '5.1.0'
 EXE = 'RGB Fusion.exe'
 README = 'Start here.txt'
 MANIFEST = 'SOURCE_MANIFEST.json'
-MEDIA = {'boxing', 'kicks', 'parkour', 'burpee', 'ballet', 'shuffle', 'contacts'}
 CHARACTERS = {f'assets/mannequins/{name}.fbx' for name in ('ue4', 'quinn', 'manny')}
 
 
@@ -33,6 +32,11 @@ def sources():
     info = json.loads(raw.decode('utf-8-sig'))
     if info['version'] != VERSION or info['schema'] != 1:
         raise ValueError('Unexpected source manifest version')
+    # Only accept clips named and hashed in the audited source resources.
+    resources = json.loads((ROOT / 'installer/source-resources.json').read_bytes())
+    clips = {item['path']: item for item in resources['files']
+             if PurePosixPath(item['path']).parent == PurePosixPath('docs/media')
+             and item['path'].endswith('.mp4')}
     files = {MANIFEST: raw}
     names = {MANIFEST.casefold()}
     for item in info['files']:
@@ -49,7 +53,7 @@ def sources():
                 or rel.suffix.lower() in {'.exe', '.pyc', '.pkl', '.pt', '.ckpt', '.safetensors',
                                           '.pth', '.onnx', '.task', '.log', '.env'}
                 or (key.endswith('.fbx') and name not in CHARACTERS)
-                or (key.endswith('.mp4') and name not in {f'docs/media/{m}.mp4' for m in MEDIA})):
+                or (key.endswith('.mp4') and clips.get(name) != item)):
             raise ValueError('Unexpected distribution file ' + name)
         file = ROOT / rel
         if file.resolve() != file or not file.is_file():
@@ -82,7 +86,7 @@ def compile_launcher(files, tmp):
 def archive(path, files):
     with zipfile.ZipFile(path, 'x', zipfile.ZIP_DEFLATED) as out:
         for name, data in files.items():
-            entry = zipfile.ZipInfo(name, (2026, 12, 16, 0, 0, 0))
+            entry = zipfile.ZipInfo(name, (2026, 12, 18, 0, 0, 0))
             entry.create_system = 0
             entry.external_attr = 0x20
             out.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)

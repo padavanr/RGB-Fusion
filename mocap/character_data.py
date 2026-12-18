@@ -63,6 +63,9 @@ class CharacterLoader(QThread):
                         with np.load(p/'preview.npz') as archive:asset={k:archive[k] for k in archive.files}
                         if sum(a.nbytes for a in asset.values())>192*1024**2:raise ValueError('Character preview exceeds memory limits.')
                         asset['key']=key
+                        if (p/'animation-layers.json').is_file():
+                            from .retarget.layer_profile import preview_layers
+                            asset['layers'] = preview_layers(p)
                         from .name_overlay import character_samples
                         asset['name_samples']=character_samples(asset)
                         from .character_textures import load,validate_geometry

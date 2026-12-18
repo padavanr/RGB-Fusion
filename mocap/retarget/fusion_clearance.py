@@ -894,6 +894,15 @@ def _residual(scene, arm, meshes, regions, chains, channels, fps, body, remainin
     return report
 
 
+def _cc_legs(names):
+    """Only enable CC-specific support on the mapped Reallusion leg chains."""
+    from .easy import clean
+    return len(names) == 22 and all(
+        clean(names[j+i]) == 'ccbase' + side + part
+        for i, side in enumerate('lr')
+        for j, part in ((1, 'thigh'), (4, 'calf'), (7, 'foot'), (10, 'toebase')))
+
+
 def apply(arm, rig, fps, body_names=None):
     """Correct a fresh Easy bake using the same body roles used for retargeting."""
     if arm is None or rig.get('kind') != 'mixamo' or not (1 <= fps <= 240):
@@ -953,7 +962,7 @@ def apply(arm, rig, fps, body_names=None):
     try:
         low = np.full((2, scene.frame_end), np.inf)
         knees = None
-        if rig.get('preset_profile') in ('ue4', 'ue5', 'mixamo'):
+        if rig.get('preset_profile') in ('ue4', 'ue5', 'mixamo') or _cc_legs(names):
             knee_bones = [bones.get(name) if name else None for name in names[4:6]]
             if all(knee_bones):
                 knees = (knee_bones, np.full_like(low, np.inf))

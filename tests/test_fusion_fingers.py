@@ -7,6 +7,7 @@ import numpy as np
 from mocap.retarget.fusion_fingers import (
     _basis, _crossing, _minimum_roll, _rigid_surfaces, _roll_matrix, apply,
 )
+from mocap.retarget.fusion_handle import handle_frame
 
 
 def sample():
@@ -35,6 +36,49 @@ def sample():
 
 
 class FingersTest(unittest.TestCase):
+    def test_short_cc_hand_relief_is_local_and_requires_a_confirmed_fist(self):
+        params = sample()
+        mapping = params["rig"]["semantic"]["easy_fingers"]
+        indices = params["indices"]
+        rest = params["rest"]
+        for side in ("Left", "Right"):
+            # Short first links relative to the second ones, mirrored hands.
+            for finger, ratio in (("Index", 1.15), ("Thumb", .75)):
+                a, b, c = [indices[mapping[side + "Hand" + finger + str(j)]] for j in (1, 2, 3)]
+                rest[c] = rest[b] + (rest[b] - rest[a]) / ratio
+        params["thumb_spread"][:, 1] = 0.
+        original = params["hand_angles"].copy()
+        ordinary, cc = {}, {}
+        apply(**params, extra=ordinary)
+        old_names = mapping.copy()
+        for role, name in old_names.items():
+            side, suffix = role.split("Hand")
+            new = f"Rig:CC_Base_{side[0]}_{suffix}"
+            mapping[role] = new
+            indices[new] = indices.pop(name)
+            if name in params["tips"]:
+                params["tips"][new] = params["tips"].pop(name)
+        apply(**params, extra=cc)
+        np.testing.assert_array_equal(original, params["hand_angles"])
+        for role, name in mapping.items():
+            before, after = ordinary[old_names[role]], cc[name]
+            np.testing.assert_array_equal(before[:2], after[:2])
+            if role.endswith(("Index2", "Index3")):
+                # Only the middle hinge opens. Both downstream directions
+                # rotate together without changing fingertip flexion.
+                delta = before[2] @ after[2].T
+                self.assertAlmostEqual(np.degrees(np.arccos((np.trace(delta) - 1.) / 2.)), 20.)
+            else:
+                np.testing.assert_array_equal(before, after)
+
+        # A manual take has no automatic grasp track, even for a closed pose.
+        params["thumb_spread"] = None
+        manual = {}
+        apply(**params, extra=manual)
+        for role, name in mapping.items():
+            if "Index" in role:
+                np.testing.assert_array_equal(ordinary[old_names[role]], manual[name])
+
     def test_mirrored_hands_open_and_closed(self):
         params = sample()
         key = params["rig"]["semantic"]["easy_fingers"]
@@ -160,6 +204,217 @@ class FingersTest(unittest.TestCase):
         result = original.copy()
         apply(**params, extra=result)
         self.assertEqual(result, original)
+
+
+class HandleGripTest(unittest.TestCase):
+    @staticmethod
+    def pose(params, diameter, weights=None):
+        extra = {}
+        grip = dict(diameter_mm=diameter, weights=np.ones((2, 3)) if weights is None else weights)
+        apply(**params, extra=extra, handle_grip=grip)
+        return extra
+
+    def test_release_and_regrip_independent_of_captured_curl(self):
+        params = sample()
+        mapping = params["rig"]["semantic"]["easy_fingers"]
+        original = params["hand_angles"].copy()
+        free = {}
+        apply(**params, extra=free)
+        poses = self.pose(params, 32, [[1., 0., 1.], [0., 0., 0.]])
+        for role, name in mapping.items():
+            if role.startswith("Right"):
+                np.testing.assert_array_equal(poses[name], free[name])
+            else:
+                np.testing.assert_array_equal(poses[name][1], free[name][1])
+                np.testing.assert_allclose(poses[name][0], poses[name][2], atol=1e-10)
+                self.assertFalse(np.allclose(poses[name][0], free[name][0]))
+        np.testing.assert_array_equal(original, params["hand_angles"])
+
+    def test_wrap_and_transition_follow_the_flexion_arc(self):
+        params = sample()
+        params["hand_angles"][:] = 0.
+        params["thumb_spread"][:] = 0.
+        mapping = params["rig"]["semantic"]["easy_fingers"]
+        for side in ("Left", "Right"):
+            bone = mapping[side + "HandMiddle3"]
+            bends = []
+            for diameter in (12., 32., 70.):
+                result = self.pose(params, diameter, [[0., .5, 1.]] * 2)
+                for matrices in result.values():
+                    np.testing.assert_allclose(np.linalg.det(matrices), 1., atol=1e-8)
+                # The last phalanx must curl through the palm side, even
+                # if a shorter route to the final angle exists backwards.
+                delta = result[bone] @ [0., 1., 0.]
+                angle = np.unwrap(np.arctan2(-delta[:, 2], delta[:, 1]))
+                self.assertAlmostEqual(angle[1], .5 * angle[2], places=7)
+                self.assertGreater(angle[1], 0.)
+                bends.append(angle[2])
+            self.assertGreater(bends[0], np.pi)
+            self.assertGreater(bends[0], bends[1])
+            self.assertGreater(bends[1], bends[2])
+
+    def test_link_length_changes_only_downstream_bends(self):
+        params = sample()
+        mapping = params["rig"]["semantic"]["easy_fingers"]
+        before = self.pose(params, 32.)
+        for joint in (2, 3):
+            name = mapping["LeftHandMiddle" + str(joint)]
+            params["rest"][params["indices"][name], 1] += .008
+        params["tips"][name][1] += .008
+        after = self.pose(params, 32.)
+        for role, name in mapping.items():
+            if role in ("LeftHandMiddle2", "LeftHandMiddle3"):
+                self.assertFalse(np.allclose(before[name], after[name]))
+            else:
+                np.testing.assert_allclose(before[name], after[name], atol=1e-10)
+
+    def test_rod_frame_tracks_wrist_and_knuckles(self):
+        points = np.array([[.03, .09, 0.], [.01, .09, 0.], [-.01, .09, 0.], [-.03, .08, 0.]])
+        center, axis = handle_frame(np.zeros(3), points, 1, 32.)
+        self.assertAlmostEqual(np.linalg.norm(axis), 1.)
+        self.assertGreater(axis[0], .9)
+        wide, _ = handle_frame(np.zeros(3), points, 1, 52.)
+        np.testing.assert_allclose(wide - center, [0., 0., -.01])
+        rotations = np.array([np.eye(3), _roll_matrix(64.)])
+        wrists = np.array([[1., 2., 3.], [-2., 3., 1.]])
+        moved = points @ rotations.transpose(0, 2, 1) + wrists[:, None]
+        centers, axes = handle_frame(wrists, moved, 1, 32.)
+        np.testing.assert_allclose(centers, rotations @ center + wrists, atol=1e-12)
+        np.testing.assert_allclose(axes, rotations @ axis, atol=1e-12)
+        _, bad_axis = handle_frame(np.zeros(3), np.zeros_like(points), 1, 32.)
+        self.assertFalse(bad_axis.any())
+
+    def test_stale_or_invalid_track_keeps_free_motion(self):
+        params = sample()
+        ordinary = {}
+        apply(**params, extra=ordinary)
+        for diameter, weights in ((0., None), (float("nan"), None), (32., [[1.], [1.]]),
+                                  (32., [[0., np.nan, 1.], [0., 0., 0.]])):
+            result = self.pose(params, diameter, weights)
+            for name in ordinary:
+                np.testing.assert_array_equal(result[name], ordinary[name])
+
+
+class PadFitTest(unittest.TestCase):
+    def test_projected_faces_cover_hidden_edge_and_axis_hits(self):
+        from mocap.retarget.finger_fit import _triangle_distance
+        # All corner distances exceed one, but the first edge passes through
+        # the cylinder and the second triangle contains the rod axis.
+        xy = np.array([[[.5, -2.], [.5, 2.], [3., 1.]],
+                       [[-2., -2.], [2., -2.], [0., 2.]],
+                       [[2., -2.], [2., -2.], [2., 2.]]])
+        self.assertGreater(np.linalg.norm(xy, axis=2).min(), 1.)
+        faces = np.array([[0, 1, 2], [2, 1, 0]])
+        dist = _triangle_distance(xy.transpose(0, 2, 1), faces)
+        np.testing.assert_allclose(dist, [[.25, .25], [0., 0.], [4., 4.]])
+
+    @staticmethod
+    def skinned():
+        params = sample()
+        mapping = params["rig"]["semantic"]["easy_fingers"]
+        params['tips'][mapping["LeftHandThumb3"]] = np.array([.066, .076, -.035])
+        points = {name: params["rest"][i] for name, i in params["indices"].items()}
+        groups, verts = [], []
+        for digit, radius in (("Thumb", .011), ("Index", .012), ("Middle", .010),
+                              ("Ring", .010), ("Pinky", .008)):
+            bones = [mapping["LeftHand"+digit+str(i)] for i in (1, 2, 3)]
+            for k, name in enumerate(bones):
+                j = len(groups)
+                groups.append(SimpleNamespace(index=j, name=name))
+                a = points[name]
+                b = points[bones[k+1]] if k < 2 else params["tips"][name]
+                frame = _basis(b-a, np.array([1., 0., 0.]))
+                for fraction in (0., .5, 1.):
+                    weights = [(j, 1.)] if fraction or not k else [(j-1, .45), (j, .55)]
+                    for angle in np.linspace(0., 2.*np.pi, 16, endpoint=False):
+                        v = a+fraction*(b-a)+frame @ [0., radius*np.cos(angle), radius*np.sin(angle)]
+                        verts.append(SimpleNamespace(co=v, index=len(verts), groups=[
+                            SimpleNamespace(group=i, weight=w) for i, w in weights]))
+        class Faces(list):
+            def foreach_get(self, channel, output):
+                assert channel == 'vertices'
+                output[:] = np.asarray(self).ravel()
+
+        faces = Faces()
+        for base in range(0, len(verts), 48):
+            for j in range(32):
+                u = base+j
+                v = u+1 if j % 16 < 15 else u-15
+                faces.extend(((u, v, u+16), (v, v+16, u+16)))
+        mesh = SimpleNamespace(vertices=verts, loop_triangles=faces, calc_loop_triangles=lambda: None)
+        obj = SimpleNamespace(vertex_groups=groups, data=mesh, matrix_world=np.eye(4))
+        params['skin_objects'] = [obj]
+        w = np.zeros(48)
+        w[13:20] = [.03, .3, .7, 1., .7, .3, .03]
+        w[31:38] = w[13:20]
+        params['data']['world'] = np.repeat(params['data']['world'][1:2], len(w), axis=0)
+        params['hand_angles'] = np.repeat(params['hand_angles'][1:2], len(w), axis=0)
+        params['thumb_spread'] = np.full((2, len(w)), 40.)
+        return params, points, w
+
+    @staticmethod
+    def distances(params, points, rotations, diameter):
+        obj = params['skin_objects'][0]
+        names = [g.name for g in obj.vertex_groups]
+        roots = [points[name] for name in names[3::3]]
+        c, axis = handle_frame(np.zeros(3), roots, 1, diameter)
+        origins, vertices = [], []
+        for i, name in enumerate(names):
+            if i % 3:
+                prev = names[i-1]
+                origins.append(origins[-1]+rotations[prev] @ (points[name]-points[prev]))
+            else:
+                origins.append(points[name])
+        for v in obj.data.vertices:
+            position = sum(g.weight*(origins[g.group] + rotations[names[g.group]] @
+                                     (v.co-points[names[g.group]])) for g in v.groups)
+            vertices.append(position)
+        xyz = np.asarray(vertices)
+        corners = xyz[np.asarray(obj.data.loop_triangles)]
+        for part in (xyz, corners.mean(1), (corners[:, 1]+corners[:, 2])*.5):
+            gaps = np.linalg.norm(np.cross(part-c, axis), axis=-1)*1000.-diameter*.5
+            yield gaps.reshape(5, -1, len(position)).min(1)
+
+    def test_partial_and_full_grips_clear_real_skin_including_thumb(self):
+        params, points, weights = self.skinned()
+        original = params['hand_angles'].copy()
+        free = {}
+        apply(**params, extra=free)
+        for diameter in (12., 32., 55., 70.):
+            with self.subTest(diameter=diameter):
+                grip = dict(diameter_mm=diameter, weights=[weights, weights*0.], fps=60.)
+                result = {}
+                apply(**params, extra=result, handle_grip=grip)
+                gap = np.minimum.reduce(list(self.distances(params, points, result, diameter)))
+                self.assertGreater(gap[:, weights > 0.].min(), 0.)
+                self.assertLess(gap[:, weights == 1.].max(), 3.)
+                for role, name in params['rig']['semantic']['easy_fingers'].items():
+                    if role.startswith('Right'):
+                        np.testing.assert_array_equal(result[name], free[name])
+                    else:
+                        np.testing.assert_array_equal(result[name][[0, 25, -1]], free[name][[0, 25, -1]])
+                        np.testing.assert_allclose(result[name][8:25], result[name][26:43], atol=1e-8)
+                        np.testing.assert_allclose(result[name][8:25], result[name][24:7:-1], atol=1e-8)
+                    np.testing.assert_allclose(np.linalg.det(result[name]), 1., atol=1e-8)
+        np.testing.assert_array_equal(params['hand_angles'], original)
+
+    def test_anticipation_limited_in_time_and_only_for_conflicts(self):
+        for fps, frames in ((25., 2), (60., 5)):
+            params, _, weights = self.skinned()
+            name = params['rig']['semantic']['easy_fingers']['LeftHandIndex3']
+            for closed in (True, False):
+                if not closed:
+                    params['hand_angles'][:] = 0.
+                free, held = {}, {}
+                apply(**params, extra=free)
+                apply(**params, extra=held, handle_grip=dict(
+                    diameter_mm=55., weights=[weights, weights*0.], fps=fps))
+                delta = np.linalg.norm(held[name]-free[name], axis=(1, 2))
+                np.testing.assert_array_equal(delta[:13-frames], 0.)
+                if closed:
+                    self.assertTrue(np.all(np.diff(delta[12-frames:14]) > 0.))
+                else:
+                    np.testing.assert_array_equal(delta[:13], 0.)
 
 
 class RigidFingerTest(unittest.TestCase):

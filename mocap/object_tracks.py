@@ -54,6 +54,13 @@ def read_objects(root):
                        for key, count in (('position', 3), ('rotation', 4), ('scale', 3)))
                 or min(offset['scale']) <= 0 or not np.isclose(np.linalg.norm(offset['rotation']), 1, atol=1e-4)):
             raise ValueError('Invalid saved object settings.')
+        d = row.get('diameter_mm')
+        if d is not None and (type(d) not in (int, float) or not 12 <= d <= 70):
+            raise ValueError('Invalid handle diameter.')
+        profile = row.get('diameters_mm')
+        if profile is not None and (row['kind']!='Rod' or not isinstance(profile,list)
+                or len(profile)!=3 or any(type(v) not in (int,float) or not 12<=v<=70 for v in profile)):
+            raise ValueError('Invalid handle profile.')
         seen.add(row['id'])
     return data['objects']
 
@@ -198,7 +205,7 @@ def pose_at(track, frame, offset, alignment=None):
     return center, axis, track['size'] * np.asarray(offset['scale'])
 
 
-def surface_point(kind, pose, hand):
+def surface_point(kind, pose, hand, profile=None):
     center, axis, size = pose
     local = (hand - center) @ axis
     half = size / 2
@@ -208,6 +215,9 @@ def surface_point(kind, pose, hand):
         length = np.linalg.norm(local / half)
         point = local / length if length > 1e-8 else np.array([half[0], 0., 0.])
     elif kind == 'Rod':
+        if profile:
+            diameter = np.interp(local[1],[-half[1],0.,half[1]],profile)
+            half[[0,2]] *= diameter/profile[1]
         radial = local[[0, 2]] / half[[0, 2]]
         length = np.linalg.norm(radial)
         point = local.copy()
@@ -241,7 +251,8 @@ def contact_candidates(row, track, hands, alignment):
         pose = pose_at(track, index, row['offset'], alignment)
         relative = (hands[index] - pose[0]) @ pose[1]
         slow = True if previous is None else np.linalg.norm(relative - previous, axis=1) * row['fps'] < .85
-        near[index] = (np.linalg.norm([surface_point(row['kind'], pose, hand) - hand for hand in hands[index]], axis=1) < .12) & slow
+        distances = [surface_point(row['kind'],pose,hand,row.get('diameters_mm'))-hand for hand in hands[index]]
+        near[index] = (np.linalg.norm(distances, axis=1) < .12) & slow
         previous = relative
     minimum = max(2, round(.08 * row['fps']))
     return [[(int(first), int(end)) for first, end in np.flatnonzero(np.diff(np.r_[False, flags, False])).reshape(-1, 2)

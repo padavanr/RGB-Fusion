@@ -23,9 +23,36 @@ class HumanRigTests(unittest.TestCase):
         names = ('Hip L_Thigh R_Thigh Waist L_Calf R_Calf Spine01 L_Foot R_Foot '
                  'Spine02 L_ToeBase R_ToeBase NeckTwist01 L_Clavicle R_Clavicle Head '
                  'L_Upperarm R_Upperarm L_Forearm R_Forearm L_Hand R_Hand').split()
-        self.assert_skeleton(['ns:CC_Base_' + name for name in names], 'cc')
-        bones = ['CC_Base_Hip', 'CC_Base_R_Pinky3', 'CC_Base_R_Pinky3_Twist']
-        self.assertEqual(suggest(bones)['RightHandPinky3'], bones[1])
+        body = ['ns:CC_Base_' + name for name in names]
+        parents = {name: body[PARENTS[i]] if i else None for i, name in enumerate(body)}
+        fingers = {}
+        for side in ('Left', 'Right'):
+            prefix = f'ns:CC_Base_{side[0]}_'
+            for digit in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky'):
+                parent = prefix + 'Hand'
+                for i in (1, 2, 3):
+                    bone = prefix + ('Mid' if digit == 'Middle' else digit) + str(i)
+                    parents[bone] = parent
+                    fingers[f'{side}Hand{digit}{i}'] = bone
+                    parent = bone
+            parents[prefix + 'Pinky3_Twist'] = prefix + 'Pinky3'
+            parents[prefix + 'MidToe1'] = prefix + 'ToeBase'
+        for preset in ('cc', 'auto'):
+            with self.subTest(preset=preset):
+                chosen = suggest(parents, preset)
+                for role, bone in fingers.items():
+                    self.assertEqual(chosen.get(role), bone, role)
+                self.assertEqual(validate(parents, chosen), body)
+
+    def test_cc_middle_aliases(self):
+        bones = ['CC_Base_Hip', 'CC_Base_L_MidToe1', 'CC_Base_R_MidToe1']
+        for preset in ('cc', 'auto'):
+            with self.subTest(preset=preset):
+                self.assertEqual(suggest(bones, preset), {'Hips': bones[0]})
+                long_name = 'CC_Base_L_Middle1'
+                self.assertEqual(suggest(bones + [long_name], preset)['LeftHandMiddle1'], long_name)
+                self.assertNotIn('LeftHandMiddle1', suggest(bones + [long_name, 'CC_Base_L_Mid1'], preset))
+        self.assertNotIn('LeftHandMiddle1', suggest(['L_Mid1']))
 
     def test_unity_godot_vrm(self):
         self.assert_skeleton(VRM, 'humanoid')

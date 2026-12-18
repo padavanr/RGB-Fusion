@@ -29,7 +29,7 @@ def payload(row, track, alignment):
     poses = [pose_at(track, int(i), row['offset'], alignment) for i in available]
     centers, rotations, sizes = map(np.asarray, zip(*poses))
     quaternions = Rotation.from_matrix(rotations).as_quat()
-    vertices, mesh = geometry(row['kind'])
+    vertices, mesh = geometry(row['kind'], tuple(row.get('diameters_mm') or ()))
     return dict(name=row['name'], kind=row['kind'], fps=float(row['fps']),
                 vertices=(vertices*sizes[0]).tolist(), faces=mesh['faces'].tolist(),
                 position=centers[frames].tolist(), rotation=quaternions[frames].tolist())

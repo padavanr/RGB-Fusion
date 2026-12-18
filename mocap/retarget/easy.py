@@ -67,7 +67,11 @@ def suggest(bones, profile='auto'):
                 aliases[side+part] = [prefix + word]
             for role in FINGERS:
                 if role.startswith(side):
-                    aliases[role] = [prefix + role.split('Hand')[1].lower()]
+                    digit = role.split('Hand')[1].lower()
+                    aliases[role] = [prefix + digit]
+                    if digit.startswith('middle'):
+                        # Reallusion uses CC_Base_L_Mid1, distinct from CC_Base_L_MidToe1.
+                        aliases[role].append(prefix + 'mid' + digit[-1])
     elif profile in ('auto', 'humanoid'):
         if profile == 'humanoid':
             aliases.update({role: [semantic.lower()] for role, semantic in zip(NAMES, VRM)})
@@ -89,7 +93,7 @@ def suggest(bones, profile='auto'):
                 aliases[role].append(semantic)
     result = {}
     for role in ROLES:
-        if profile == 'auto' and role in FINGERS:
+        if profile in ('auto', 'cc') and role in FINGERS:
             # Distinct candidate bones for one phalanx require manual selection.
             matches = {b for key in aliases[role] for b in by_name.get(key, ())}
             if len(matches) == 1:

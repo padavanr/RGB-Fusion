@@ -19,7 +19,7 @@ from .foot_contacts import BODY_COLORS, FOOT_COLORS
 from .footlock_editor import CONTACT_COLORS
 from .theme import theme_color, ui_px
 
-OPENGL_VIEW = os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+OPENGL_VIEW = os.environ.get("QT_QPA_PLATFORM") not in ("offscreen", "minimal")
 ViewportBase = QOpenGLWidget if OPENGL_VIEW else QWidget
 
 
@@ -111,6 +111,7 @@ class MotionView(ViewportBase):
         self.scene_visible=set();self.scene_colors={};self.scene_selected=None
         self.scene_time=0.;self.scene_renderers={};self.scene_presented={}
         self.character_workspace=None;self.character_renderers={};self.character_error=None
+        self.prop_renderers={}
         self.character_name_points=[]
         self.render_mode='raw';self.show_bones=True
         self.target_frames=None;self.target_asset=None;self.raw_asset=None;self.native_vertices=None
@@ -639,34 +640,52 @@ class MotionView(ViewportBase):
 
     def clear_characters(self):
         self.character_name_points=[]
-        if not self.character_renderers:return
+        if not self.character_renderers and not self.prop_renderers:return
         self.makeCurrent()
         for renderer in self.character_renderers.values():renderer.close()
         self.character_renderers.clear()
+        for renderer in self.prop_renderers.values():renderer.close()
+        self.prop_renderers.clear()
         self.doneCurrent()
 
     def draw_characters(self,painter):
         self.character_name_points=[]
         workspace=self.character_workspace
-        if workspace is None or not OPENGL_VIEW:return False
-        draws=list(workspace.character_draws())
+        if workspace is None:return False
+        from . import prop_view
         drawn=False
-        painter.beginNativePainting()
+        if OPENGL_VIEW:painter.beginNativePainting()
         try:
-            from .character_gl import CharacterRenderer
+            draws=list(workspace.character_draws())
+            if OPENGL_VIEW:
+                from .character_gl import CharacterRenderer
             active={data['asset']['key'] for _,data,*_ in draws}
             for key in list(self.character_renderers):
                 if key not in active:self.character_renderers.pop(key).close()
+            used_props=set()
+            parts=[]
             # Characters occupy their own depth layer above all source meshes.
             # Keep depth between characters so they still occlude each other.
             clear=True
             for character,data,matrix,frame,transform in draws:
                 key=data['asset']['key']
-                if key not in self.character_renderers:self.character_renderers[key]=CharacterRenderer()
-                renderer=self.character_renderers[key]
-                renderer.mannequin=bool(character.get('preset'))
-                renderer.load(data['asset'],data['palette']);renderer.deform_frame(matrix,frame)
-                renderer.draw(*self._paint_camera,self.width(),self.height(),transform=transform,clear_depth=clear)
+                layers=data['asset'].get('layers')
+                prop=layers and layers[1].get('prop')
+                placed=prop_view.place(matrix,frame,(layers[0],prop),transform) if prop else None
+                if OPENGL_VIEW:
+                    if key not in self.character_renderers:self.character_renderers[key]=CharacterRenderer()
+                    renderer=self.character_renderers[key]
+                    renderer.mannequin=bool(character.get('preset'))
+                    renderer.load(data['asset'],data['palette']);renderer.deform_frame(matrix,frame)
+                    renderer.draw(*self._paint_camera,self.width(),self.height(),transform=transform,clear_depth=clear)
+                    if placed is not None:
+                        if key not in self.prop_renderers:self.prop_renderers[key]=CharacterRenderer()
+                        prop_view.draw(self.prop_renderers[key],placed,self._paint_camera,self)
+                        used_props.add(key)
+                else:
+                    parts.append(prop_view.skin(data['asset'],matrix,transform))
+                    if placed is not None:
+                        parts.append(prop_view.mesh(placed))
                 if self.show_names:
                     from .name_overlay import character_points
                     points=character_points(data['asset'].get('name_samples'),matrix,
@@ -674,9 +693,14 @@ class MotionView(ViewportBase):
                     self.character_name_points.append((character['name'],points))
                 drawn=True
                 clear=False
+            for key in self.prop_renderers.keys()-used_props:
+                self.prop_renderers.pop(key).close()
+            if parts:
+                prop_view.software(self,painter,parts,self.project)
             self.character_error=None
         except Exception as exc:self.character_error=str(exc)
-        finally:painter.endNativePainting()
+        finally:
+            if OPENGL_VIEW:painter.endNativePainting()
         if self.character_error:
             painter.setPen(QColor(theme_color('#e0b06c')));painter.drawText(18,100,'Character: '+self.character_error[:160])
         return drawn

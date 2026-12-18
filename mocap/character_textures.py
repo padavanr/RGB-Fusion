@@ -8,14 +8,36 @@ import time
 
 import numpy as np
 
+from .retarget.cc_eyes import has_cc_mesh
 from .retarget.file_paths import io_path
 
 CACHE = 'preview-textures-v1'
+CC_EYE_CACHE = 'preview-textures-cc-eyes-v2'
+
+
+def cache_name(source):
+    """Rebuild only CC eye previews. Keep old projects and their v1 files intact."""
+    root = Path(io_path(source))
+    if (root / CC_EYE_CACHE / 'manifest.json').is_file():
+        return CC_EYE_CACHE
+    rig = root / 'mixamo-rig.json'
+    if not rig.is_file() or not (root / 'mixamo-rest.blend').is_file():
+        return CACHE
+    try:
+        if rig.stat().st_size > 4 * 1024**2:
+            return CACHE
+        data = json.loads(rig.read_text(encoding='utf8'))
+        meshes = data.get('meshes') if isinstance(data, dict) else None
+        if isinstance(meshes, list) and has_cc_mesh(meshes):
+            return CC_EYE_CACHE
+    except (OSError, ValueError):
+        pass
+    return CACHE
 
 
 def load(source, asset, cancelled):
     source = Path(source).resolve()
-    folder = Path(io_path(source / CACHE))
+    folder = Path(io_path(source / cache_name(source)))
     if not (folder / 'manifest.json').is_file():
         from .retarget.runtime import blender
         entry = Path(__file__).parent / 'retarget' / 'blender_entry.py'

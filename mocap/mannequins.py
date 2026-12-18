@@ -31,6 +31,13 @@ def menu(w):
     w.solo_mannequin = m.addAction(L('Show only selected character','Показать только выбранного персонажа'))
     w.solo_mannequin.setCheckable(True)
     w.solo_mannequin.toggled.connect(lambda _:w.motion_view.update())
+    # Selecting a rod moves focus away from the character row. If two rigs
+    # share the same source, remember which one the user came from.
+    def remember_target(current, previous):
+        key = previous.data(Qt.UserRole) if previous is not None else None
+        w._handle_focus = (key.split(':', 1)[1] if current is not None and w.is_object(current)
+                           and isinstance(key, str) and key.startswith('character:') else None)
+    w.people_list.currentItemChanged.connect(remember_target)
     m.addSeparator()
     m.addAction(w.export_action)
     w.export_group_action = m.addAction(L('Export all characters…', 'Экспорт всех персонажей…'),
@@ -40,7 +47,7 @@ def menu(w):
 def solo_id(w):
     if w is None or not hasattr(w,'solo_mannequin') or not w.solo_mannequin.isChecked():
         return None
-    c = w.selected_character()
+    c = w.selected_character() or w.selected_handle_character()
     if c and c.get('visible',True):
         return c['id']
     return None
@@ -59,6 +66,12 @@ def focus_original(w):
         w.update_readiness()
         w.motion_view.update()
         break
+    else:
+        # A new clip has no actor row until its first capture.
+        w.people_list.setCurrentRow(-1)
+        w.solo_mannequin.setChecked(True)
+        w.update_readiness()
+        w.motion_view.update()
 
 
 def focus(w,c):
@@ -149,12 +162,20 @@ def export_all(w):
     mesh=QCheckBox(L('Include meshes','Включить меши'))
     mesh.setChecked(True)
     layout.addWidget(mesh)
+    from .character_export_dialog import has_prop,prop_joint_checkbox
+    joint=prop_joint_checkbox()
+    joint.setVisible(any(has_prop(w.character_path(c['animation'])/take['folder'])
+                         for c in ready if c['kind']=='mixamo' for take in c['takes']))
+    layout.addWidget(joint)
     buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
     accepted=dialog.exec()
     include_mesh=mesh.isChecked()
+    if joint.isChecked():
+        for row in characters:
+            row['prop_joint']=True
     dialog.deleteLater()
     if not accepted:
         return

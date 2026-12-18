@@ -4,6 +4,16 @@
 
 The most useful places to pause are the hands as the feet leave the ground in the [burpee](media/burpee.mp4) and the second shoe as the performer settles into the [parkour landing](media/parkour.mp4). These tests measure the animated mesh, repeatability and export timing. The filmed performances have no reference joint trajectories or force measurements.
 
+## Fusion 5.1
+
+We replayed 1,611 frames from ten captures on UE5 Manny. The input body motion stayed the same across runs. We recalculated hand contacts, arm poses and prop motion, then exported each take. The input meshes and the grip estimates were left unedited. Maya 2022 and Blender reopened all ten FBX files. These checks cover playback and export fidelity. The recordings provide no independent 3D ground truth.
+
+The review included two short blades, two bows, three long-handle takes and three sword takes. We checked grip changes, the forearm angle at the wrist, blade direction, fast swings and seeking through the scene in both directions. A single view can hide a blade or obscure which hand holds it. Review those frames on the target rig.
+
+For the rifle sample we ran a separate 117-frame take at 30 fps. Both hands stayed on the model throughout the change from standing to kneeling. In a separate test where the performer put a long gun down and ran on, the prop followed an empty hand. Inspect full releases before exporting.
+
+The Windows test run passed **911 tests**. We checked the cumulative patch on 13 isolated sets of application files from the original archive and intermediate builds. All 391 application modules matched after a second installation. Test files in the projects, character library, configuration, model, cache and runtime folders stayed intact. We tested rollback with a locked module and resumed an interrupted transaction. The GUI ran on the test PC using its available runtimes. A complete installation on a second PC remains unverified.
+
 ## Test setup
 
 We recorded two independent GPU reconstructions for each of 11 cases from 10 videos. The parkour clip appears twice, once at each frame rate. We reused those predictions to compare retargeting changes on identical input motion.
@@ -114,6 +124,6 @@ These earlier checks are outside the 110-file comparison.
 
 All 438 tests passed in the development installation. An earlier source-only check passed 436 and skipped two checks requiring the native Motion Correction module.
 
-For this beta we also installed the six base environments into a new directory on the same Windows PC, reusing verified package downloads. We ran the installer and checked that the Windows launcher started the app and its worker from that directory. A first test run exposed camera cache tests that read local model files from a development installation. The tests now create temporary model file metadata for those cache comparisons. All **438 tests passed** in the new installation without trained model files.
+For the original 5.0 build we also installed the six base environments into a new directory on the same Windows PC, reusing verified package downloads. We ran the installer and checked that the Windows launcher started the app and its worker from that directory. A first test run exposed camera cache tests that read local model files from a development installation. The tests now create temporary model file metadata for those cache comparisons. All **438 tests passed** in the new installation without trained model files.
 
 This installation check did not run a new video capture. A fully uncached installation on a second PC remains unverified.

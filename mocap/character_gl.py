@@ -93,7 +93,11 @@ class CharacterRenderer(MeshRenderer):
         self.skin.bind()
         self.gl.glUniform1i(self.skin.uniformLocation('faceWeightStart'),face_weight_start)
         self.skin.release()
-        self.indices=self.buffer(asset['faces'],QOpenGLBuffer.IndexBuffer);self.indices.bind()
+        indices = asset['faces']
+        self.line_count = len(asset.get('strand',()))
+        if self.line_count:
+            indices = np.concatenate((indices.ravel(),asset['strand'])).astype(np.uint32,copy=False)
+        self.indices=self.buffer(indices,QOpenGLBuffer.IndexBuffer);self.indices.bind()
         self.surface.bind();self.vertices.bind()
         for i,offset in [(0,0),(1,16)]:
             self.surface.enableAttributeArray(i);self.surface.setAttributeBuffer(i,0x1406,offset,3,32)

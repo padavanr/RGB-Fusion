@@ -260,6 +260,11 @@ class PeopleWorkspace:
         if hasattr(self,'camera_tools'):self.camera_tools.sync()
         self.sync_object_readiness()
         if self.selected_object() is not None:self.update_foot_contacts()
+        pending=getattr(self,'_character_for_scene',None)
+        if pending:
+            self._character_for_scene=None
+            if pending[0]==generation:
+                self.retarget_capture(pending[1])
 
     def sync_shared_floor_controls(self):
         if self.people_root is None:
@@ -299,6 +304,7 @@ class PeopleWorkspace:
 
     def people_scene_failed(self,generation,message):
         if generation==self.scene_loader.generation:
+            self._character_for_scene=None
             self._scene_key=None
             self.motion_view.scene_message='Shared scene unavailable.\n'+message
             self.motion_view.update()
@@ -565,7 +571,7 @@ class PeopleWorkspace:
         self._people_syncing=True
         try:
             if self.people_list.count()<1 or self.people_list.item(0).data(Qt.UserRole)!=1:
-                self.people_list.clear();self.people_list.addItem(QListWidgetItem(person['name']))
+                self.people_list.insertItem(0,QListWidgetItem(person['name']))
             item=self.people_list.item(0)
             item.setText(person['name'])
             item.setData(Qt.UserRole,1);item.setData(Qt.UserRole+1,person['color'])
@@ -577,7 +583,8 @@ class PeopleWorkspace:
                 f"{person['name']} | Automatic single-person target | {count} observed frames\n"
                 'Check to extract and show; select to edit. Use Find person for identity-aware selection.\n'
                 'This tracker may switch people when they cross or overlap.'))
-            self.people_list.setCurrentItem(item)
+            # A late thumbnail or tracking update must not replace the chosen character.
+            if self.selected_character() is None:self.people_list.setCurrentItem(item)
             self.person_takes.clear();self.person_takes.hide()
         finally:self._people_syncing=False
         self.set_people_note(message or ('Tracking one person...' if person.get('pending') else
@@ -661,6 +668,7 @@ class PeopleWorkspace:
 
     def person_checked(self,item):
         if self._people_syncing:return
+        self._character_for_scene=None
         if self.object_checked(item):return
         if hasattr(self,'character_checked') and self.character_checked(item):return
         if self.people_state is None:
@@ -680,6 +688,7 @@ class PeopleWorkspace:
     def person_selected(self,item,previous=None):
         self.motion_view.update()
         if self._people_syncing:return
+        self._character_for_scene=None
         self.update_foot_contacts()
         if item is None or self.busy or self.contact_saving:return
         if isinstance(item.data(Qt.UserRole),str):

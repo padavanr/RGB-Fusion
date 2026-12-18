@@ -132,28 +132,119 @@ def _match(name):
     return None
 
 
-def auto_map(morphs):
-    """Return channel -> original morph. Leave ties for manual selection."""
+def _candidates(morphs):
     choices = {}
-    for name in sorted(_names(morphs)):
+    for name in sorted(morphs):
         match = _match(name)
         if match:
             score, channel = match
             choices.setdefault(channel, {}).setdefault(score, []).append(name)
-    result = {}
+    return {c: choices[c][min(choices[c])] for c in CHANNELS if c in choices}
+
+
+def auto_map(morphs):
+    """Return channel -> original morph. Leave ties for manual selection."""
+    return {c: names[0] for c, names in _candidates(_names(morphs)).items() if len(names) == 1}
+
+
+_CC_AUX = re.compile(r"(?:^|[:|.])(?:EO|TL)[ _.\-:|]", re.I)
+
+
+def _cc_index(morphs):
+    # Keep the literal exported names. Duplicate candidates across namespaces
+    # are ambiguous, including when just one corner of a split morph conflicts.
+    index = {}
+    for name in morphs:
+        if _CC_AUX.search(name):
+            continue
+        leaf = re.split(r"[:|.]", unicodedata.normalize("NFKC", name).strip())[-1]
+        key = _SEPARATORS.sub("_", _PREFIX.sub("", leaf)).lower()
+        index[key] = None if key in index else name
+    return index
+
+
+def _cc_kind(index):
+    def pair(stem, sides=("l", "r")):
+        return all(stem + "_" + side in index for side in sides)
+
+    if any(pair(k) for k in ("mouth_funnel_up", "mouth_pucker_up", "mouth_roll_in_upper",
+                             "mouth_roll_in_lower", "brow_compress", "mouth_smile_sharp")):
+        return "extended"
+    if (pair("brow_raise_inner", ("left", "right")) or pair("brow_drop", ("left", "right"))
+            or pair("cheek_blow") or pair("mouth_snarl_upper")):
+        return "ic7"
+    if (any(pair(k) for k in ("brow_raise_inner", "brow_drop", "mouth_up_upper", "mouth_down_lower"))
+            or {"mouth_roll_in_upper", "mouth_roll_in_lower"} <= index.keys()
+            or {"eye_l_look_l", "eye_r_look_r"} <= index.keys()):
+        return "standard"
+    return None
+
+
+def cc_profile_kind(morphs):
+    """Recognize Reallusion's extended, standard or ic7 naming, else return None."""
+    return _cc_kind(_cc_index(_names(morphs)))
+
+
+def _cc_groups(kind):
+    """Additional aliases from Reallusion's Standard & Extended Expression Morph Index and iC7."""
+    legacy = kind == "ic7"
+    brows = ("left", "right") if legacy else ("l", "r")
+    groups = {
+        "browInnerUp": ["brow_raise_inner_" + side for side in brows],
+        "cheekPuff": [("cheek_blow_" if legacy else "cheek_puff_") + s for s in ("l", "r")],
+    }
+    for side, mark, other, brow in (("Left", "l", "r", brows[0]), ("Right", "r", "l", brows[1])):
+        groups["browDown" + side] = ["brow_drop_" + brow]
+        groups["browOuterUp" + side] = ["brow_raise_outer_" + brow]
+        groups["cheekSquint" + side] = ["cheek_raise_" + mark]
+        if legacy:
+            groups["noseSneer" + side] = ["nose_flank_raise_" + mark]
+            groups["mouthUpperUp" + side] = ["mouth_snarl_upper_" + mark]
+            groups["mouthLowerDown" + side] = ["mouth_snarl_lower_" + mark]
+        else:
+            groups["mouthUpperUp" + side] = ["mouth_up_upper_" + mark]
+            groups["mouthLowerDown" + side] = ["mouth_down_lower_" + mark]
+            # Eye names and horizontal direction are both relative to the performer.
+            for direction, aim in (("Up", "up"), ("Down", "down"), ("In", other), ("Out", mark)):
+                groups["eyeLook" + direction + side] = [f"eye_{mark}_look_{aim}"]
+    if legacy:
+        groups.update(jawOpen=["mouth_open"], mouthFunnel=["mouth_pucker_open"],
+                      mouthRollUpper=["mouth_top_lip_under"], mouthRollLower=["mouth_bottom_lip_under"])
+    else:
+        for lip in ("Upper", "Lower"):
+            stem = "mouth_roll_in_" + lip.lower()
+            groups["mouthRoll" + lip] = [stem + "_l", stem + "_r"] if kind == "extended" else [stem]
+        if kind == "extended":
+            for shape in ("Funnel", "Pucker"):
+                groups["mouth" + shape] = [f"mouth_{shape.lower()}_{lip}_{side}"
+                                           for lip in ("up", "down") for side in ("l", "r")]
+    return groups
+
+
+def auto_profile(morphs, existing=None):
+    """Fill unused channels. Manual rows and unambiguous ARKit matches take precedence."""
+    names = _names(morphs)
+    bindings = [] if existing is None else validate_profile(existing, morphs=names)["bindings"]
+    mapped = {row["channel"] for row in bindings}
+    used = {row["target"] for row in bindings if row["kind"] == "morph"}
+    index = _cc_index(names)
+    kind = _cc_kind(index)
+    groups = _cc_groups(kind) if kind else {}
+    candidates = _candidates(n for n in names if not _CC_AUX.search(n))
     for channel in CHANNELS:
-        if channel in choices:
-            candidates = choices[channel]
-            winners = candidates[min(candidates)]
-            if len(winners) == 1:
-                result[channel] = winners[0]
-    return result
-
-
-def auto_profile(morphs):
-    """Create an editable morph-only profile. Bone axes require manual setup."""
-    bindings = [dict(channel=channel, kind="morph", target=target, amount=1.0)
-                for channel, target in auto_map(morphs).items()]
+        if channel in mapped:
+            continue
+        if channel in candidates:
+            targets = candidates[channel]
+            if len(targets) != 1:
+                continue
+        else:
+            targets = [index.get(key) for key in groups.get(channel, ())]
+        # A partial set would pull just one side of the face. Keep it manual.
+        if not targets or None in targets or used.intersection(targets):
+            continue
+        bindings.extend(dict(channel=channel, kind="morph", target=t, amount=1.0) for t in targets)
+        used.update(targets)
     return {"version": VERSION, "bindings": bindings}
 
 

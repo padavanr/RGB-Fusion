@@ -17,7 +17,7 @@ from .object_tracks import (MAX_FRAMES, POSE_POINT_COUNTS, commit_track, contact
                             frame_at, load_object_camera, load_track, pose_points_ready, read_objects, remove_track, track_folder,
                             write_objects)
 from .paths import ROOT
-from .language import OFFLINE_ARCHIVE, offline_files_notice
+from .language import OFFLINE_ARCHIVE, offline_files_notice, localized as L
 from .storage import atomic_json
 from .viewer import VideoView
 
@@ -710,11 +710,14 @@ class ObjectWorkspace:
         try:
             self.stop_playback()
             self.end_object_edit(False)
+            before = {row['id'] for row in self._object_rows}
             dialog = ObjectTrackingDialog(self, self.object_context())
             try:
                 dialog.exec()
             finally:
                 dialog.deleteLater()
+            if any(row['kind']=='Rod' and row['id'] not in before for row in self._object_rows):
+                self.refresh_grips()
         except (OSError, ValueError, KeyError, RuntimeError) as error:
             QMessageBox.warning(self, 'Object Tracking', str(error))
 
@@ -823,6 +826,27 @@ class ObjectWorkspace:
         item = self.people_list.currentItem()
         return self.object_row(item.data(Qt.UserRole)) if item is not None else None
 
+    @staticmethod
+    def rod_partner(row, people):
+        ids = [person for person, _ in people]
+        person = row.get('rod_contact_person', ids[0] if len(ids) == 1 else None)
+        return person if person in ids else None
+
+    def selected_handle_character(self):
+        """Show the same bound character while the user edits its rod track."""
+        from .handle_grip import control, target_character
+        row = self.selected_object()
+        if not row or row.get('_stale') or row['kind'] != 'Rod' or not row.get('fit_rod_to_hand', True):
+            return None
+        person = self.rod_partner(row, self.object_people())
+        if person is None:
+            return None
+        track = self._object_tracks[row['id']]
+        cached = self.rod_contact(row, track, person)
+        descriptor = control(row, track, person, cached['auto'])
+        target = target_character(self, descriptor) if descriptor else None
+        return target[0] if target else None
+
     def object_hands(self, row, track, person):
         hands = np.full((len(track['valid']), 2, 3), np.nan)
         for index in np.flatnonzero(track['valid']):
@@ -833,6 +857,7 @@ class ObjectWorkspace:
 
     def rod_contact(self, row, track, person):
         from .rod_contact import grip_observations, suggest_grips
+        from .handle_grip import keypoints
         alignment = self.object_alignment()
         generation = (self.project, self.active_result, id(self.motion_view.joints), id(self.scene_data),
                       self.source_offset, alignment.tobytes() if alignment is not None else None)
@@ -855,35 +880,123 @@ class ObjectWorkspace:
             if alignment is not None:
                 hands = (hands-alignment[:3,3]) @ alignment[:3,:3]
             observations = grip_observations(track, folder, hands, intrinsic, camera, size)
-            cached.update(observations=observations, intrinsic=intrinsic, camera=camera,
-                          auto=suggest_grips(observations, row['fps'], size))
+            fingers = keypoints(root, row, len(hands), size) if self.people_root is None else None
+            auto = suggest_grips(observations, row['fps'], size, track=track, intrinsic=intrinsic,
+                                 camera=camera, hand_keypoints=fingers)
+            cached.update(observations=observations, intrinsic=intrinsic, camera=camera, auto=auto)
         except (OSError, ValueError, KeyError, np.linalg.LinAlgError) as error:
             self.log.append(f'Could not fit {row["name"]} to the hand. {error}')
         self._rod_contacts[key] = cached
         return cached
 
-    def object_render_track(self, row, people):
-        track = self._object_tracks[row['id']]
-        display = self._object_display_tracks[row['id']]
-        if row['kind'] != 'Rod' or not row.get('fit_rod_to_hand', True):
-            return display
-        ids = [person for person, _ in people]
-        person = row.get('rod_contact_person')
-        if person not in ids:
-            if len(ids) != 1:
-                return display
-            person = ids[0]
-        cached = self.rod_contact(row, track, person)
-        if cached['observations'] is None:
-            return display
+    def fitted_rod_track(self, row, track, person, cached):
+        """Track before character anchoring, also used to build the wrist constraints."""
         ranges = row.get('contacts', {}).get(str(person), cached['auto'])
-        if 'fit' not in cached or cached['fit_ranges'] != ranges:
+        if cached['observations'] is not None and ('fit' not in cached or cached['fit_ranges'] != ranges):
             from .rod_contact import fit_grips
             fitted = fit_grips(track, cached['observations'], ranges, cached['intrinsic'],
                               cached['camera'], row['fps'])
-            cached['fit'] = interpolate_object_gaps(fitted) if fitted is not track else display
+            cached['fit'] = interpolate_object_gaps(fitted) if fitted is not track else self._object_display_tracks[row['id']]
             cached['fit_ranges'] = ranges
-        return cached['fit']
+        return cached.get('fit', self._object_display_tracks[row['id']])
+
+    def object_render_track(self, row, people):
+        from .handle_grip import sized, control, on_character
+        track = self._object_tracks[row['id']]
+        display = sized(row, self._object_display_tracks[row['id']])
+        if row['kind'] != 'Rod' or not row.get('fit_rod_to_hand', True):
+            return display
+        person = self.rod_partner(row, people)
+        if person is None:
+            return display
+        cached = self.rod_contact(row, track, person)
+        fitted = self.fitted_rod_track(row, track, person, cached)
+        descriptor = control(row, track, person, cached['auto'])
+        if descriptor:
+            fitted = on_character(self, row, fitted, person, cached, descriptor)
+            # The fitted grip uses a circular section even after unequal X/Z scaling.
+            row = dict(row, diameter_mm=descriptor['diameter_mm'])
+        return sized(row, fitted)
+
+    def refresh_grips(self):
+        """Only rebuild linked Fusion takes whose effective grip has changed."""
+        from .handle_grip import assign
+        if self.busy or self.contact_saving or self.character_refresh_queue or not self.object_root():
+            return
+        plans = []
+        for c in self.characters:
+            old = c.get('takes')
+            if (not old or c.get('kind')!='mixamo' or c.get('needs_retarget') or
+                    c.get('result')!=self.active_result or any(not t.get('source') for t in old)):
+                continue
+            takes = [dict(project=t['source'], start=t['start'], transform=t.get('transform')) for t in old]
+            updated = assign(self, takes)
+            if any(a.get('rod', {}).get('signature')!=b.get('rod', {}).get('signature')
+                   for a,b in zip(old,updated)):
+                plans.append(dict(id=c['id'], result=c['result'], source_name=c['source_name'], takes=takes))
+        if plans:
+            if self.active_result.startswith('corrected_') and self.current_export() is None:
+                self.status.setText(L('Apply corrections before updating the grip.',
+                                      'Примените коррекцию перед обновлением хвата.'))
+                return
+            self.character_refresh_queue = plans
+            self.character_refresh_total = len(plans)
+            self.next_character_refresh()
+
+    def handle_diameter(self, row):
+        from PySide6.QtWidgets import QInputDialog
+        from .handle_grip import diameter
+        auto = diameter(dict(row, diameter_mm=None, diameters_mm=None), self._object_tracks[row['id']])
+        value, ok = QInputDialog.getDouble(self, L('Handle diameter', 'Диаметр рукояти'),
+            L('Diameter in mm (12–70). Enter 0 for automatic', 'Диаметр в мм (12–70). Введите 0 для авто')
+            + f' ({auto:.1f} mm)', row.get('diameter_mm') or 0., 0., 70., 1)
+        if not ok or self.busy or self.contact_saving:
+            return
+        if 0 < value < 12:
+            self.status.setText(L('Choose 12–70 mm or 0 for automatic.', 'Выберите 12–70 мм или 0 для авто.'))
+            return
+        try:
+            self.change_object(row['id'], diameter_mm=value or None, diameters_mm=None)
+            self.refresh_grips()
+        except (OSError, ValueError, KeyError) as error:
+            self.status.setText(str(error))
+
+    def handle_profile(self, row):
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel
+        from .handle_grip import diameter
+        box = QDialog(self)
+        box.setWindowTitle(L('Handle profile', 'Профиль рукояти'))
+        form = QFormLayout(box)
+        form.addRow(QLabel(L('Diameter along the local Y axis of the rod',
+                             'Диаметр вдоль локальной оси Y стержня')))
+        controls = []
+        values = row.get('diameters_mm') or [diameter(row,self._object_tracks[row['id']])]*3
+        for label, value in zip([L('Start','Начало')+'  (−Y)', L('Middle','Середина'),
+                                 L('End','Конец')+'  (+Y)'], values):
+            field = QDoubleSpinBox()
+            field.setRange(12.,70.)
+            field.setDecimals(1)
+            field.setSuffix(L(' mm',' мм'))
+            field.setValue(value)
+            form.addRow(label,field)
+            controls.append(field)
+        form.addRow(QLabel(L('Use Handle diameter to return to a uniform grip.',
+                             'Для постоянной толщины выберите «Диаметр рукояти».')))
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText(L('Apply','Применить'))
+        buttons.button(QDialogButtonBox.Cancel).setText(L('Cancel','Отмена'))
+        buttons.accepted.connect(box.accept)
+        buttons.rejected.connect(box.reject)
+        form.addRow(buttons)
+        try:
+            if box.exec() and not self.busy and not self.contact_saving:
+                values = [field.value() for field in controls]
+                self.change_object(row['id'], diameter_mm=values[1], diameters_mm=values)
+                self.refresh_grips()
+        except (OSError, ValueError, KeyError) as error:
+            self.status.setText(str(error))
+        finally:
+            box.deleteLater()
 
     def sync_object_timeline(self):
         """Bind the shared timeline to the selected object's contact partner."""
@@ -988,6 +1101,8 @@ class ObjectWorkspace:
         try:
             self.change_object(ident, contacts={**row.get('contacts', {}), person:updated},
                                contact_automatic={**row.get('contact_automatic', {}), person:auto})
+            if row['kind']=='Rod':
+                self.refresh_grips()
         except (OSError, ValueError, KeyError) as error:
             self.update_foot_contacts()
             self.status.setText(f'Cannot save object contact timing. {error}')
@@ -1002,6 +1117,7 @@ class ObjectWorkspace:
         if row['kind'] == 'Rod' and person != row.get('rod_contact_person'):
             try:
                 self.change_object(row['id'], rod_contact_person=person)
+                self.refresh_grips()
                 return
             except (OSError, ValueError, KeyError) as error:
                 self.status.setText(f'Cannot save the contact person. {error}')
@@ -1011,6 +1127,7 @@ class ObjectWorkspace:
     def toggle_rod_hand_fit(self, row, enabled):
         try:
             self.change_object(row['id'], fit_rod_to_hand=enabled)
+            self.refresh_grips()
         except (OSError, ValueError, KeyError) as error:
             self.status.setText(f'Cannot save the rod hand fit setting. {error}')
 
@@ -1054,6 +1171,17 @@ class ObjectWorkspace:
                 fit.setCheckable(True)
                 fit.setChecked(row.get('fit_rod_to_hand', True))
                 fit.toggled.connect(lambda enabled: self.toggle_rod_hand_fit(row, enabled))
+                from .handle_grip import diameter
+                d = diameter(row, self._object_tracks[row['id']])
+                label = L('Handle diameter', 'Диаметр рукояти')
+                if not row.get('diameter_mm'):
+                    label += L(' · Auto', ' · Авто')
+                menu.addAction(f'{label} · {d:g} ' + L('mm…','мм…'), lambda: self.handle_diameter(row))
+                label = L('Handle profile', 'Профиль рукояти')
+                if row.get('diameters_mm'):
+                    label += ' · ' + ' / '.join(f'{v:g}' for v in row['diameters_mm']) + L(' mm',' мм')
+                menu.addAction(label+'…', lambda: self.handle_profile(row))
+                menu.addAction(L('Update character grip', 'Обновить хват персонажа'), self.refresh_grips)
             menu.addSeparator()
         menu.addAction('Delete Object…', lambda: self.delete_object(row))
         try:
@@ -1142,6 +1270,8 @@ class ObjectWorkspace:
         self.append_object_rows()
         self.update_readiness()
         self.status.setText(f'{name} deleted.' + (f' {cleanup_warning}' if cleanup_warning else ''))
+        if row['kind']=='Rod':
+            self.refresh_grips()
 
     def edit_object_contact(self, row, ident):
         self.stop_playback()
@@ -1227,3 +1357,5 @@ class ObjectWorkspace:
         self.object_edit_controls.hide()
         self.sync_object_readiness()
         self.motion_view.update()
+        if save and edit.row['kind']=='Rod':
+            self.refresh_grips()

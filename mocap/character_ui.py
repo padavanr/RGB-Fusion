@@ -15,6 +15,9 @@ class CharacterWorkspace:
         self._character_index_unreadable=False
         self.character_refresh_queue=[];self.character_refresh_total=0
         self.character_session=HOME/'character_scenes'/uuid.uuid4().hex
+        self._capture_characters=None
+        self._retarget_after_face=None
+        self._character_for_scene=None
         self.character_loader=CharacterLoader(self)
         self.character_loader.ready.connect(self.character_ready)
         self.character_loader.evicted.connect(lambda key:self.character_assets.pop(key,None))
@@ -30,7 +33,7 @@ class CharacterWorkspace:
     def sync_characters(self):
         root=Path(self.workspace_root or self.project or self.character_session)
         if root!=self.character_root:
-            pending=list(self.characters) if self.character_root==self.character_session else []
+            self._character_for_scene=None
             blocked=self.people_list.blockSignals(True)
             for i in range(self.people_list.count()-1,-1,-1):
                 if isinstance(self.people_list.item(i).data(Qt.UserRole),str):self.people_list.takeItem(i)
@@ -59,15 +62,64 @@ class CharacterWorkspace:
                 self._character_index_unreadable=True
                 self.status.setText('Cannot load characters: '+str(exc))
             for c in self.characters:self.request_character(c)
-            if pending and len(pending)+len(self.characters)>8:
-                self.status.setText('Imported session characters were kept separately: the project would exceed 8 characters.')
-                pending=[]
-            if pending:
-                folder='import-'+uuid.uuid4().hex
-                QTimer.singleShot(0,lambda:self.start_character_job(dict(mode='adopt',
-                    output=str(self.character_path(folder)),prefix=folder,characters=pending,
-                    source=str(self.character_session/'characters'))))
         self.append_character_rows()
+
+    def capture_characters(self):
+        """Snapshot asset references before opening a fresh clip or Fusion workspace."""
+        selected=self.selected_character()
+        if selected and not selected.get('visible',True):
+            selected=None
+        if self.character_root==self.character_session:
+            # Keep the entire unsaved library, but animate only the selected row.
+            rows=[{k:v for k,v in c.items() if k!='clips'} for c in self.characters]
+        elif selected:
+            # Copy the asset only. Its old takes and source belong to another project.
+            selected={key:selected[key] for key in ('name','kind','asset','preset') if key in selected}
+            selected.update(id=uuid.uuid4().hex,visible=True)
+            rows=[selected]
+        else:
+            return None
+        if rows:
+            return dict(source=str(self.character_root/'characters'),characters=rows,
+                        selected=selected['id'] if selected else None)
+
+    def adopt_characters(self, selection, *, retarget=False, capture_face=False):
+        """Only a successful new capture or blank session can receive these copies."""
+        if (not selection or self.busy or self.characters or self._character_index_unreadable
+                or (self.character_root/'characters/index.json').exists()
+                or Path(selection['source'])==self.character_root/'characters'):
+            return False
+        folder='import-'+uuid.uuid4().hex
+        self.start_character_job(dict(mode='adopt',prefix=folder,**selection,
+            output=str(self.character_path(folder)),auto_retarget=retarget,capture_face=capture_face))
+        return True
+
+    def retarget_capture(self, ident):
+        """Wait for shared placements, and never pick a person from a group implicitly."""
+        if self.busy or self.contact_saving or self.failed or self.cancelled:
+            return
+        target=next((c for c in self.characters if c['id']==ident and c.get('visible',True) and not c.get('takes')),None)
+        if not target:
+            return
+        if self.people_state:
+            if len(self.checked_people())!=1:
+                self.status.setText(localized('Right-click the character and choose Retarget to select an actor.',
+                                               'Щёлкните по персонажу правой кнопкой и выберите актёра для переноса.'))
+                return
+            if self.scene_data is None:
+                if self._scene_key is not None:
+                    self._character_for_scene=(self.scene_loader.generation,ident)
+                return
+        try:
+            sources=self.character_sources(checked_only=True)
+        except (OSError,ValueError,TypeError,KeyError) as error:
+            self.status.setText(localized('Cannot load source motion: ', 'Не удалось прочитать анимацию: ')+str(error))
+            return
+        if len(sources)==1:
+            self.retarget_character(target,sources[0],focus_after=True)
+        else:
+            self.status.setText(localized('No unique prepared motion. Right-click the character to choose a source.',
+                                           'Укажите источник движения через контекстное меню персонажа.'))
 
     def character_path(self,relative):
         base=(self.character_root/'characters').resolve();p=(base/relative).resolve()
@@ -109,10 +161,12 @@ class CharacterWorkspace:
         if c.get('needs_retarget'):
             self.status.setText('Character motion is out of date. Apply Correction or retarget it again.');return
         from .person_names import export_stem
-        from .character_export_dialog import CharacterExportDialog
-        folder=self.character_path(c['animation'])/c['takes'][0]['folder']
-        dialog=CharacterExportDialog(c['kind'],self,take_folder=folder)
-        if quick and not dialog.face_export.checkbox.isChecked():
+        from .character_export_dialog import CharacterExportDialog,has_prop
+        animation=self.character_path(c['animation'])
+        folder=animation/c['takes'][0]['folder']
+        props=c['kind']=='mixamo' and any(has_prop(animation/t['folder']) for t in c['takes'])
+        dialog=CharacterExportDialog(c['kind'],self,take_folder=folder,prop_available=props)
+        if quick and not props and not dialog.face_export.checkbox.isChecked():
             dialog.reset_defaults()
             accepted=True
         else:
@@ -159,6 +213,7 @@ class CharacterWorkspace:
         characters=[dict(c,visible=item.checkState()==Qt.Checked) if c['id']==ident else c
                     for c in self.characters]
         if not self.save_characters(characters):self.append_character_rows()
+        self.update_readiness()
         self.motion_view.update();return True
 
     def easy_character(self):
@@ -182,13 +237,13 @@ class CharacterWorkspace:
         ident=uuid.uuid4().hex
         self.start_character_job(dict(mode='import',file=name,output=str(self.character_path(ident+'/asset')),id=ident))
 
-    def character_sources(self):
+    def character_sources(self, *, checked_only=False):
         from .motion_tools import result_is_current
         from .gemx_result import RECEIPT, is_project
         from .people_store import safe_child
         if self.people_state:
             if self.scene_data is None:return []
-            people=self.people_state['people']
+            people=self.checked_people() if checked_only else self.people_state['people']
         elif self.project:people=[dict(id=1,name=(self._single_actor or {}).get('name','Person 1'),takes=[dict(project=str(self.project),start=self.source_offset)])]
         else:people=[]
         result=[]
@@ -221,6 +276,10 @@ class CharacterWorkspace:
             action.triggered.connect(lambda checked=False,s=source:self.retarget_character(c,s))
         export=menu.addAction(tr('Export Character...'));export.setEnabled(bool(c.get('takes')) and not c.get('needs_retarget'))
         export.triggered.connect(lambda:self.export_character(c))
+        if c['kind']=='mixamo' and hasattr(self,'fusion_props'):
+            from .prop_capture import open_props
+            props=menu.addAction(localized('Props…','Реквизит…'),lambda:open_props(self,c))
+            props.setEnabled(bool(c.get('takes')) and not c.get('needs_retarget') and not self.contact_saving)
         menu.addSeparator()
         remove=menu.addAction('Remove Character')
         try:
@@ -256,13 +315,14 @@ class CharacterWorkspace:
         self.update_readiness()
         self.motion_view.update()
 
-    def retarget_character(self,c,source):
+    def retarget_character(self,c,source,*,focus_after=False):
         if self.busy or self.contact_saving:return
         if self.active_result.startswith('corrected_') and self.current_export() is None:
             self.status.setText('Apply contact changes before retargeting.');return
         folder=c['id']+'/animation-'+uuid.uuid4().hex
         job=dict(mode='retarget',output=str(self.character_path(folder)),asset=str(self.character_path(c['asset'])),id=c['id'],
-                 animation=folder,result=self.active_result,source_name=source['name'],takes=source['takes'])
+                 animation=folder,result=self.active_result,source_name=source['name'],takes=source['takes'],
+                 focus_after=focus_after)
         self.start_character_job(job)
 
     def prepare_character_refresh(self,jobs, camera_changed=False):
@@ -286,12 +346,16 @@ class CharacterWorkspace:
         self.start_character_job(job)
 
     def start_character_job(self,job):
+        self._character_for_scene=None
         from .retarget.runtime import blender
         from .runtime_registry import command
         try:
             if job['mode']!='adopt':blender()
             if job['mode']=='retarget':
-                job=dict(job, preview_face=True)
+                from .handle_grip import assign
+                from .retarget.layer_profile import keep_layers
+                takes=keep_layers(self,job['id'],job['takes'])
+                job=dict(job, preview_face=True, takes=assign(self, takes, capture=True))
             path=self.character_root/'characters'/('job-'+uuid.uuid4().hex+'.json');atomic_json(path,job)
             args=['--request',str(path)]
             if job['mode']=='retarget':
@@ -338,6 +402,14 @@ class CharacterWorkspace:
         if code==0 and complete.is_file() and not self.character_cancelled:
             result=json.loads(complete.read_text(encoding='utf8'))
             mode=job['mode']
+            if mode=='layer_anchors':
+                self.task_info.clear()
+                self.progress.setRange(0,100)
+                self.progress.setValue(100)
+                self.update_readiness()
+                from .prop_capture import ready
+                ready(self,job)
+                return
             if mode=='inspect_fbx':
                 from .easy_dialog import EasyDialog
                 self.task_info.clear()
@@ -379,7 +451,23 @@ class CharacterWorkspace:
                 self.status.setText(localized('FBX files saved in ', 'Файлы FBX сохранены в ') + job['directory'])
             elif saved:self.status.setText(f'Character ready · {result["seconds"]:.1f}s')
             else:self.character_refresh_queue=[]
-            if saved and mode in ('import','retarget') and c.get('preset'):
+            if saved and mode=='adopt':
+                ident=job.get('selected')
+                if not ident:
+                    self.solo_mannequin.setChecked(True)
+                elif not job.get('auto_retarget') or job.get('capture_face'):
+                    from .mannequins import focus
+                    focus(self,next(c for c in changed if c['id']==ident))
+                if job.get('capture_face'):
+                    # Preserve the rig for manual use even if the optional face job fails.
+                    self.track_face_toggled(True)
+                    if self.busy and self.current_stage=='face_track':
+                        if ident:self._retarget_after_face=(self.character_root,ident)
+                        return
+                elif ident and job.get('auto_retarget'):
+                    self.retarget_capture(ident)
+                    if self.busy:return
+            if saved and mode in ('import','retarget') and (c.get('preset') or job.get('mapping') or job.get('focus_after')):
                 from .mannequins import focus
                 focus(self,c)
                 if self.people_state and sum(bool(row.get('takes')) for row in self.characters)>1:
@@ -447,4 +535,8 @@ class CharacterWorkspace:
             if not data:
                 self.character_loader.request(path,frame,self.character_path(c['asset']));continue
             matrix=self.character_loader.frame(path,frame)
-            if matrix is not None:yield c,data,matrix,frame,transform
+            if matrix is not None:
+                if data['asset'].get('layers'):
+                    from .retarget.animation_layers import preview_frame
+                    matrix=preview_frame(matrix,frame,*data['asset']['layers'])
+                yield c,data,matrix,frame,transform

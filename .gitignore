@@ -165,3 +165,9 @@ third_party/**/.git/
 !/docs/media/shuffle.mp4
 !/docs/media/workspace-ru.png
 !/docs/media/workspace.png
+!/docs/media/recurve-bow.mp4
+!/docs/media/recurve-bow.webp
+!/docs/media/rifle.mp4
+!/docs/media/rifle.webp
+!/docs/media/sword.mp4
+!/docs/media/sword.webp

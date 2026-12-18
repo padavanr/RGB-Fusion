@@ -1,7 +1,7 @@
 """Two-hand floor support for short-reach characters during a leg kick-back."""
 import numpy as np
 
-from .fusion_clearance import (_align, _channels, _coordinates, _dot, _guard, _keys,
+from .fusion_clearance import (_align, _cc_legs, _channels, _coordinates, _dot, _guard, _keys,
                                _norm, _overlap, _parts, _regions, _set_curves, _solve, _swivel, _unit)
 from .fusion_floor import _blur, _feet
 
@@ -42,6 +42,26 @@ def _fit(local, span):
     return _align(directions[i:i+1], _UP[None])[0], low[i]+.0017
 
 
+def _clear_head(leg, change, mask, head, weight, fps):
+    """Swivel a folded CC knee away from the head without moving the ankle."""
+    from .fusion_knee import _envelope
+
+    segments = (change @ np.diff(leg, axis=1)[..., None])[..., 0]
+    knee = leg[:, 0] + segments[:, 0]
+    axis = _unit(segments.sum(1))
+    tangent = np.cross(axis, segments[:, 0])
+    slope = _dot(tangent, _unit(knee - head))
+    depth = np.maximum(0., .16 - _norm(knee - head))
+    request = np.minimum(np.deg2rad(9.), depth / np.maximum(.15, abs(slope))) * np.sign(slope)
+    request[~mask] = 0.
+    if not request.any():
+        return change, mask
+    turn = _envelope(request, fps) * weight
+    if np.max(abs(np.diff(turn)), initial=0.) * fps > np.deg2rad(76.):
+        return change, mask
+    return _swivel(axis, turn)[:, None] @ change, mask | (abs(turn) > 1e-5)
+
+
 def apply(arm, rig, data, fps):
     """Only invoked after sustained open-hand support was confirmed on a fresh bake."""
     import bpy
@@ -60,6 +80,7 @@ def _brace(arm, rig, data, fps):
 
     scene = bpy.context.scene
     names = data['names'].tolist()
+    cc = _cc_legs(names)
     mapping = rig.get('semantic', {}).get('easy_fingers') or {}
     root = rig.get('trajectory_root', names[0])
     bones = arm.pose.bones
@@ -112,12 +133,18 @@ def _brace(arm, rig, data, fps):
         w[:start] = 0.
         w *= w*(3.-2*w)
         active = w > 0
+        plants = {}
         for t in range(start, stop):
             scene.frame_set(t+1)
             xyz = _coordinates(meshes, buffers, dg)
             if xyz is None:
                 return result
             clearance[t] = xyz[feet, 2].min()
+            if cc and clearance[t] < .005:
+                contact = feet[xyz[feet, 2] < .005]
+                if len(contact) > 256:
+                    contact = contact[np.linspace(0, len(contact)-1, 256, dtype=int)]
+                plants[t] = contact, xyz[contact]
             for j, name in enumerate(names):
                 points[t, j] = arm.matrix_world @ bones[name].head
                 rotations[t, j] = (arm.matrix_world @ bones[name].matrix).to_3x3().normalized()
@@ -203,6 +230,10 @@ def _brace(arm, rig, data, fps):
             indices = [1+i, 4+i, 7+i]
             leg = points[:, indices]
             change, mask = _solve(leg, (w*flex)[:, None]*_UP)
+            if cc and mask.any():
+                # The neck is counter-rotated. Head and knee share the root shift.
+                head = points[:, 15] + ((Q - np.eye(3)) @ (points[:, 12] - pivot[:, 0])[..., None])[..., 0]
+                change, mask = _clear_head(leg, change, mask, head, w, fps)
             if mask.any():
                 keys.extend(_keys(channels[3+i], rotations[:, indices], change, mask))
 
@@ -261,6 +292,10 @@ def _brace(arm, rig, data, fps):
                         _norm(np.asarray(arm.matrix_world @ bones[names[j]].head)-points[t, j]) > .001
                         for j in (7, 8, 10, 11)):
                     break
+                if t in plants:
+                    contact, original = plants[t]
+                    if _norm(xyz[contact] - original).max() > .001:
+                        break
                 if w[t] == 1.:
                     after.append([xyz[hand[0], 2].min() for hand in fore[2:]])
             else:

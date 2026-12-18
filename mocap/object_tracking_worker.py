@@ -253,6 +253,18 @@ def rod_pose(mask, xy, points, good, scale, k, native_size, directed):
         return None
     ends, diameter = outline
     direction = ends[1] - ends[0]
+    # Estimate the shaft instead of the full silhouette of an axe or club.
+    # Area divided by slice length is insensitive to the grid angle. Ignore
+    # the tips and partial/occluded slices before taking the median.
+    span = np.linalg.norm(direction)
+    if span >= 32:
+        yy, xx = np.nonzero(mask)
+        t = (np.column_stack((xx+.5, yy+.5))-ends[0]) @ direction / span**2
+        bins = min(24, int(span//4))
+        widths = np.histogram(t, bins=bins, range=(0., 1.))[0][2:-2] * bins / span
+        sections = widths[widths >= 1.5]
+        if len(sections) >= len(widths)*.6:
+            diameter = min(diameter, float(np.median(sections)))
     labeled = directed and good[:2].all() and np.linalg.norm(xy[1]-xy[0]) > 3
     if labeled and direction @ (xy[1]-xy[0]) < 0:
         ends = ends[::-1]

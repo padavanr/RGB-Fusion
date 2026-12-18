@@ -56,6 +56,65 @@ def link_models(root: Path) -> None:
                 raise RuntimeError("Keep the app and models on the same drive, or allow model links.") from error
 
 
+def _overlap(candidates, previous):
+    import numpy as np
+    intersection = np.maximum(0, np.minimum(candidates[:, 2:], previous[2:])
+                              - np.maximum(candidates[:, :2], previous[:2])).prod(1)
+    areas = (candidates[:, 2:] - candidates[:, :2]).prod(1)
+    return intersection / np.maximum(areas + np.prod(previous[2:] - previous[:2]) - intersection, 1)
+
+
+class _ActorTrack:
+    """Keep the original single-actor choice across short detection gaps."""
+
+    def __init__(self, fps):
+        self.window = max(1, round(.25 * fps))
+        self.boxes = []
+        self.observed = []
+        self.last = None
+        self.others = None
+        self.pending = None
+
+    def append(self, candidates):
+        import numpy as np
+        index = len(self.boxes)
+        if self.pending is not None and index - self.pending[0] > self.window:
+            self.pending = None
+        if not len(candidates):
+            self.boxes.append(np.full(4, np.nan, dtype=np.float32))
+            self.observed.append(False)
+            return
+
+        areas = (candidates[:, 2:] - candidates[:, :2]).prod(1)
+        if self.last is None:
+            selected = int(areas.argmax())
+        else:
+            previous = self.boxes[self.last]
+            iou = _overlap(candidates, previous)
+            selected = int((iou + 0.1 * areas / areas.max()).argmax())
+            # A sudden jump onto a different, already visible person is
+            # provisional. Retain the usual path unless the original actor
+            # reappears near the last good box within a short time.
+            if (self.pending is None and index - self.last <= self.window
+                    and iou.max() < .15 and len(self.others)
+                    and _overlap(self.others, candidates[selected]).max() > .5):
+                self.pending = self.last, self.others
+            elif self.pending is not None:
+                start, others = self.pending
+                overlap = _overlap(candidates, self.boxes[start])
+                match = int(overlap.argmax())
+                if (overlap[match] > .45 and
+                        overlap[match] > _overlap(others, candidates[match]).max() + .2):
+                    # Interpolate this gap with the other missed observations.
+                    self.observed[start + 1:index] = [False] * (index - start - 1)
+                    selected = match
+                    self.pending = None
+        self.boxes.append(candidates[selected].copy())
+        self.observed.append(True)
+        self.last = index
+        self.others = np.delete(candidates, selected, axis=0)
+
+
 def track(project: Path, emit) -> Path:
     import cv2
     import numpy as np
@@ -74,34 +133,19 @@ def track(project: Path, emit) -> Path:
     video = cv2.VideoCapture(str(project / "input.mp4"))
     total = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
     width, height = int(video.get(3)), int(video.get(4))
-    boxes, observed, previous = [], [], None
+    tracklet = _ActorTrack(video.get(cv2.CAP_PROP_FPS))
     for index in range(total):
         ok, frame = video.read()
         if not ok:
             raise RuntimeError(f"Cannot read video frame {index}.")
         prediction = model.predict(frame, device=0, conf=0.35, classes=0, verbose=False)[0]
         candidates = prediction.boxes.xyxy.detach().cpu().numpy()
-        if len(candidates):
-            areas = (candidates[:, 2] - candidates[:, 0]) * (candidates[:, 3] - candidates[:, 1])
-            if previous is None:
-                selected = int(areas.argmax())
-            else:
-                top_left = np.maximum(candidates[:, :2], previous[:2])
-                bottom_right = np.minimum(candidates[:, 2:], previous[2:])
-                intersection = np.maximum(bottom_right - top_left, 0).prod(1)
-                old_area = np.prod(previous[2:] - previous[:2])
-                iou = intersection / np.maximum(areas + old_area - intersection, 1)
-                selected = int((iou + 0.1 * areas / areas.max()).argmax())
-            previous = candidates[selected]
-            boxes.append(previous.copy())
-            observed.append(True)
-        else:
-            boxes.append(np.full(4, np.nan, dtype=np.float32))
-            observed.append(False)
+        tracklet.append(candidates)
         if index % 10 == 0 or index == total - 1:
             emit("progress", stage="track", current=index + 1, total=total, message="Tracking the actor in the video")
     video.release()
-    box_array = np.asarray(boxes, dtype=np.float32)
+    observed = tracklet.observed
+    box_array = np.asarray(tracklet.boxes, dtype=np.float32)
     visible = np.flatnonzero(observed)
     if not len(visible):
         raise RuntimeError("No actor was found. Choose a video with a visible full body.")

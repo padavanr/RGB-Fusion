@@ -125,7 +125,7 @@ def bake(kind, label, method):
         grasp_file = Path(io_path(OUT / 'fusion-grasp.json'))
         grasp = json.loads(grasp_file.read_text(encoding='utf8')) if grasp_file.is_file() else {}
         apply(rig, rest, indices, A, data, np.load(io_path(OUT / 'fusion-curls.npy')), extra,
-              thumb_spread=grasp.get('thumb_spread'),
+              thumb_spread=grasp.get('thumb_spread'), handle_grip=grasp.get('handle_grip'),
               tails=np.array([arm.matrix_world @ b.tail_local for b in bones]),
               tips=fingertip_positions(rig, rest, indices),
               skin_objects=[bpy.data.objects[m['name']] for m in rig['meshes']])

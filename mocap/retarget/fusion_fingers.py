@@ -89,13 +89,43 @@ def _thumb(curl, spread, axes, chain, index):
     return down[:, None, :] * np.cos(abduction[..., None]) + radial * np.sin(abduction[..., None])
 
 
-def _fingers(curl, digit, axes, narrow):
+def _cc_index_relief(chains, side, curl, spread):
+    """Keep the folded index tip clear of the thumb pad on short CC hands."""
+    thumb, index = chains[:2]
+    if spread is None or len(index) != 3 or len(thumb) != 3:
+        return None
+    from .easy import clean
+    prefix = 'ccbase' + side[0].lower()
+    for digit, chain in (('index', index), ('thumb', thumb)):
+        if any(clean(name) != prefix + digit + str(j + 1) for j, name, _ in chain):
+            return None
+
+    def short_link(chain, start, full):
+        first, second = np.linalg.norm(np.diff([p for _, _, p in chain], axis=0), axis=1)
+        if min(first, second) < 1e-8:
+            return 0.
+        return np.clip((start - first / second) / (start - full), 0., 1.)
+
+    # A short thumb metacarpal puts the pad in the path of a short proximal
+    # index phalanx. Normal CC proportions and manual grasps stay untouched.
+    amount = short_link(index, 1.35, 1.20) * short_link(thumb, 1., .80)
+    if not amount:
+        return None
+    # Ramp over the final part of a confirmed grasp (full index curl 222°).
+    close = np.clip((curl.sum(1) - 180.) / 42., 0., 1.)
+    return 20. * amount * close**2 * (3. - 2. * close) * np.clip(np.asarray(spread) / 40., 0., 1.)
+
+
+def _fingers(curl, digit, axes, narrow, index_relief=None):
     fwd, radial, inward = axes
     # At full flexion the knuckles still have thickness. Keep the four
     # fingers in adjacent bending planes instead of converging at the tips.
     flex = np.clip((curl.sum(1) - 160.) / 65., 0., 1.)
     relief = [0., 14., 22., 28., 30.][digit]
     bend = np.radians(np.cumsum(curl - (flex * relief)[:, None] * [.50, .25, .25], axis=1))
+    if index_relief is not None:
+        # Reduce only PIP flexion. Keep the knuckle, fan and distal joint angle.
+        bend[:, 1:] -= np.radians(index_relief)[:, None]
     azimuth = np.radians([0., 8., 3., -3., -10.][digit])
     fan = azimuth * (1. - .75 * narrow * flex[:, None])
     fan = fan * (1. - np.clip(curl[:, :1] / 75., 0., 1.) * [0., .75, .9])
@@ -269,10 +299,11 @@ def _rigid_rolls(chains, axes, narrow, surfaces, bones):
 
 
 def apply(rig, rest, indices, A, data, hand_angles, extra, thumb_spread=None,
-          tails=None, tips=None, skin_objects=None):
+          tails=None, tips=None, skin_objects=None, handle_grip=None):
     """Fill world-space rest deltas for mapped bones without touching wrists."""
     mapping = rig["semantic"]["easy_fingers"]
     surfaces = _rigid_surfaces(skin_objects, mapping, A) if skin_objects is not None else {}
+    pads = None
     for side, hand, sign in (("Left", 20, 1), ("Right", 21, -1)):
         wrist = rest[indices[data["names"][hand]]] @ A
         chains = []
@@ -294,18 +325,30 @@ def apply(rig, rest, indices, A, data, hand_angles, extra, thumb_spread=None,
             if lengths:
                 narrow = float(np.clip((np.median(lengths) / max(1e-8, width) - .70) * 5., 0., 1.))
         rolls = _rigid_rolls(chains, axes, narrow, surfaces, rig.get("bones", ()))
+        spread = None if thumb_spread is None else thumb_spread[hand - 20]
+        grip = None
+        if handle_grip is not None:
+            from .fusion_handle import fit_handle, grip_for_hand
+            grip = grip_for_hand(handle_grip, wrist, chains, sign, len(hand_angles))
+            if grip is not None and pads is None:
+                from .finger_fit import samples
+                pads = samples(skin_objects or (), A, mapping, indices)
         for fi, chain in enumerate(chains):
             if not chain:
                 continue
             curl = hand_angles[:, hand - 20, fi]
             if fi:
-                goal = _fingers(curl, fi, axes, narrow)
+                relief = _cc_index_relief(chains, side, curl, spread) if fi == 1 else None
+                goal = _fingers(curl, fi, axes, narrow, relief)
             else:
-                spread = None if thumb_spread is None else thumb_spread[hand - 20]
                 goal = _thumb(curl, spread, axes, chain, chains[1])
+            segments = [_segment(chain, k, tails, tips, indices, A) for k in range(len(chain))]
+            if grip is not None:
+                fit_handle(goal, fi, chain, segments, axes, grip, pads.get(side+"Hand"+_DIGITS[fi]),
+                           rolls, handle_grip.get('fps'))
             pole = radial if fi else inward
             for k, (joint, name, _) in enumerate(chain):
-                vec = _segment(chain, k, tails, tips, indices, A)
+                vec = segments[k]
                 if vec is None or not np.isfinite(vec).all() or np.linalg.norm(vec) < 1e-8:
                     continue
                 source = _basis(vec, pole)

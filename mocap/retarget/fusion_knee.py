@@ -1,11 +1,11 @@
 """Conservative floor clearance for knees on baked Fusion mannequins."""
 import numpy as np
 
-from .fusion_clearance import (_channels, _coordinates, _keys, _norm, _set_curves,
+from .fusion_clearance import (_cc_legs, _channels, _coordinates, _keys, _norm, _set_curves,
                                _swivel, _unit)
 
 
-def _request(vertices, points, extended=False):
+def _request(vertices, points, extended=False, *, cc=False):
     """Minimum swivel to clear the knee, about hip–ankle with a strict angle budget."""
     hip, knee, foot = points
     near = vertices[_norm(vertices - knee) < .17]
@@ -15,10 +15,13 @@ def _request(vertices, points, extended=False):
     rel = near - hip
     radial = rel[:, 2] - axis[2]*(rel @ axis)
     tangent = np.cross(axis, rel)[:, 2]
-    grid = np.deg2rad(np.arange(.25, 24.6 if extended else 12.1, .25)) * (1 if np.median(tangent) >= 0 else -1)
+    limit = (38. if cc else 24.5) if extended else 12.
+    grid = np.deg2rad(np.arange(.25, limit + .1, .25)) * (1 if np.median(tangent) >= 0 else -1)
     z = near[:, 2]
     possible = (z + (np.cos(grid[:, None]) - 1)*radial + np.sin(grid[:, None])*tangent).min(axis=1)
-    reached = np.flatnonzero(possible > (.0002 if extended else .001))
+    # Leave room for the subsequent two-hand support solve on CC rigs.
+    clearance = (.002 if cc else .0002) if extended else .001
+    reached = np.flatnonzero(possible > clearance)
     if len(reached):
         return grid[reached[0]]
     if extended:
@@ -27,9 +30,10 @@ def _request(vertices, points, extended=False):
     return grid[possible.argmax()] if possible.max() > z.min() + .002 else 0.
 
 
-def _envelope(theta, fps, extended=False):
+def _envelope(theta, fps, extended=False, *, cc=False):
     """Bound ease-in/out speed even when a collision starts abruptly."""
-    radius = max(3, int(np.ceil(fps*(.49 if extended else .24))))
+    seconds = (.76 if cc else .49) if extended else .24
+    radius = max(3, int(np.ceil(fps * seconds)))
     result = np.zeros_like(theta)
     for i in np.flatnonzero(theta):
         s = slice(max(0, i-radius), min(len(theta), i+radius+1))
@@ -63,6 +67,7 @@ def apply(scene, arm, meshes, names, fps, low):
     import bpy
     report = {}
     n = scene.frame_end
+    cc = _cc_legs(names)
     buffers = [np.empty(3*len(m.data.vertices), dtype='f') for m in meshes]
     dg = bpy.context.evaluated_depsgraph_get()
     for side, label in enumerate(('left', 'right')):
@@ -96,14 +101,14 @@ def apply(scene, arm, meshes, names, fps, low):
             p, _, vertices, _ = sample(t)
             theta[t] = _request(vertices, p)
             if abs(theta[t]) >= np.deg2rad(12.):
-                angle = _request(vertices, p, extended=True)
+                angle = _request(vertices, p, extended=True, cc=cc)
                 if abs(angle) > np.deg2rad(12.):
                     extra[t] = angle
         # Try a longer ease only if the small swivel cannot clear the floor.
         # Roll back to the original 12 degree pass on any safety violation.
         for extended in ((True, False) if extra.any() else (False,)):
             requested = np.where(extra, extra, theta) if extended else theta
-            desired = _envelope(requested, fps, extended)
+            desired = _envelope(requested, fps, extended, cc=cc)
             active = np.abs(desired) > 1e-5
             if not active.any():
                 continue
@@ -117,7 +122,7 @@ def apply(scene, arm, meshes, names, fps, low):
             delta = _swivel(axis, desired)
             shift = points[:, 1] - points[:, 0]
             moved = _norm((delta @ shift[:, :, None])[:, :, 0] - shift)
-            if (moved.max() > .08 or not np.isfinite(moved).all()
+            if (moved.max() > (.12 if cc and extended else .08) or not np.isfinite(moved).all()
                     or not np.allclose(rotations[active].swapaxes(-1, -2) @ rotations[active],
                                        np.eye(3), atol=2e-4)):
                 continue
@@ -131,7 +136,14 @@ def apply(scene, arm, meshes, names, fps, low):
                 for t, (height, support, sole) in originals.items():
                     p, r, c, b = sample(t)
                     gap = float(c[:, 2].min())
-                    drift = max(drift, float(_norm(b[support] - sole).max()))
+                    offsets = _norm(b[support] - sole)
+                    if cc:
+                        # The sides of a CC heel are partly skinned to the calf.
+                        # Bound this flex separately from the contact patch.
+                        if offsets.max() > .004 or abs(b[:, 2].min() - sole[:, 2].min()) > .001:
+                            break
+                        offsets = offsets[sole[:, 2] < sole[:, 2].min() + .005]
+                    drift = max(drift, float(offsets.max()))
                     if (gap < min(0., height) - .0001 or drift > .001
                             or _norm(p[2] - points[t, 2]) > .0001
                             or not np.allclose(r[2], rotations[t, 2], atol=2e-4)):

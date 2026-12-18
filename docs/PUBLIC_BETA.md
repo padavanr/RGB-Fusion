@@ -8,7 +8,13 @@ RGB Fusion takes a video through capture, character preview and FBX export on on
 
 ## Windows package
 
-**[Download RGB Fusion for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe)** · [All release files](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.0.0)
+**[Install RGB Fusion 5.1.0](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe)** · [Update instructions and checksums](RELEASE_5_1.md)
+
+If you already extracted 5.0.0, use the update above. The archive and standalone download tool below are the original **5.0.0 base**. New users can download the same base from the update window. After extraction, apply 5.1.0 to that folder.
+
+### Original offline archive
+
+**[Download the 5.0.0 base archive](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe)** · [All release files](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.0.0)
 
 Choose **Save ZIP** and pick a local folder. The download can be paused and resumed by choosing the same path. The download tool checks the finished archive automatically. You only need the tool to get the ZIP. RGB Fusion itself runs offline.
 

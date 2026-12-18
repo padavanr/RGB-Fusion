@@ -94,6 +94,7 @@ class MeshRenderer:
         self.asset_key = None
         self.frame_key = None
         self.vertex_count = self.index_count = self.gpu_bytes = 0
+        self.line_count = 0
         self.dispatches = 0
         self.driver = self.gl.glGetString(0x1F01)
 
@@ -197,6 +198,10 @@ class MeshRenderer:
         if clear_depth:self.gl.glClear(0x100)
         self.vao.bind()
         self.gl.glDrawElements(0x4,self.index_count,0x1405,VoidPtr(0))
+        if self.line_count:
+            # Keep fine strands visible at subpixel diameters. Use the same
+            # deformed vertices and depth buffer, including hand occlusion.
+            self.gl.glDrawElements(0x3,self.line_count,0x1405,VoidPtr(4*self.index_count))
         self.vao.release()
         self.gl.glDisable(0x0B44)
         self.gl.glDisable(0x0B71)

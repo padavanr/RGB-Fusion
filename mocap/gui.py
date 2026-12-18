@@ -12,6 +12,7 @@ from collections import deque
 from pathlib import Path
 import time
 import traceback
+import uuid
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QProcess, QProcessEnvironment, QTimer, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut, QTextOption
@@ -698,6 +699,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         self.select_model()
         self._reset_starting_settings = False
         self.apply_default_settings()
+        from .fusion_updates import attach
+        attach(self)
+        from .fusion_about import add_credits
+        add_credits(self)
         if video:
             self.load_video(video)
 
@@ -1008,7 +1013,13 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             self.load_video(Path(name))
 
     def load_video(self, path):
+        if self.busy or self.contact_saving:
+            return
         try:
+            selected=self.capture_characters()
+            keep_session=self.character_root==self.character_session
+            if not keep_session:
+                self.character_session=self.character_session.with_name(uuid.uuid4().hex)
             if self.workspace_root is not None:self.remember_workspace_model()
             self.clear_mamma_inputs()
             self.workspace_root=None;self._workspace_video_reference=False;self._workspace_camera=None
@@ -1046,6 +1057,12 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             self.filename.setText(localized(f"{path.name} · Opening video...", f"{path.name} · Открываю видео…"))
             self.video_view.open(path)
             self.update_readiness()
+            if selected and selected['selected']:
+                if keep_session:
+                    from .mannequins import focus
+                    focus(self,next(c for c in selected['characters'] if c['id']==selected['selected']))
+                else:
+                    self.adopt_characters(selected)
         except Exception as error:
             QMessageBox.warning(self, "Video Error", str(error))
 
@@ -1672,6 +1689,14 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         if self.busy:
             return
         jobs=list(jobs)
+        self._character_for_scene=None
+        self._capture_characters=None
+        self._retarget_after_face=None
+        if jobs and jobs[0][0]=='rgb_fusion':
+            self._fusion_ready=None
+            self._capture_characters=(Path(jobs[0][1][1])/'RGB Fusion',self.capture_characters())
+        elif jobs and jobs[0][0]=='prepare' and self.character_root==self.character_session:
+            self._capture_characters=(None,self.capture_characters())
         from .resource_safety import message
         self._job_resource_safety=self.resource_safety.isChecked()
         self.log.append(message(self._job_resource_safety))
@@ -1764,6 +1789,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
                     self.worker_completion_error(error)
             self.queue_face_after_reconstruction()
         if not self.jobs or self.failed or self.cancelled:
+            transfer=self._capture_characters
+            after_face=self._retarget_after_face
+            self._retarget_after_face=None
+            self._capture_characters=None
             self.task_timer.stop()
             elapsed = (max(0., time.monotonic() - self._batch_started_at)
                        if self._batch_started_at is not None else None)
@@ -1793,13 +1822,17 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
                 if not self.failed and not self.cancelled:
                     if root and self.load_project(root):
                         self.status.setText('RGB Fusion · '+str(root))
-                        if getattr(self, '_fusion_capture_face', False):
+                        capture_face=getattr(self,'_fusion_capture_face',False)
+                        if capture_face:
                             self._fusion_capture_face=False
                             self.restore_track_face(True)
                             options = getattr(self, '_fusion_face_options', None)
                             self._fusion_face_options = None
                             if options is not None:
                                 self.restore_face_options(options)
+                        adopted=(transfer and transfer[0]==self.character_root and
+                                 self.adopt_characters(transfer[1],retarget=True,capture_face=capture_face))
+                        if capture_face and not adopted:
                             self.track_face_toggled(True)
                     elif not root:self.status.setText('RGB Fusion: missing result')
                 self.update_readiness()
@@ -1836,6 +1869,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             self.update_readiness()
             if self.failed or self.cancelled:
                 self.character_refresh_queue=[]
+            elif after_face and self.current_stage=='face_track' and after_face[0]==self.character_root:
+                self.retarget_capture(after_face[1])
+            elif transfer and transfer[0] is None:
+                self.adopt_characters(transfer[1])
             else:
                 self.next_character_refresh()
             return
@@ -2083,6 +2120,8 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
     def process_error(self, error):
         if error == QProcess.FailedToStart:
             self.character_refresh_queue=[]
+            self._capture_characters=None
+            self._retarget_after_face=None
             self.task_timer.stop();self.task_state.active=False;self.task_info.setText('Failed to start')
             self.guard_timer.stop()
             self.processing_guard = None
@@ -2428,7 +2467,6 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         if any(project==self.project for project,_,_,_ in files) and self.current_export() is None:
             self.status.setText('Motion changed while choosing the destination. Apply Correction or run Prepare Preview first.')
             return
-        import uuid
         from .storage import atomic_json
         request=self.project/('.fbx-export-'+uuid.uuid4().hex+'.json')
         rows=[]

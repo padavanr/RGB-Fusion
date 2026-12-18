@@ -8,8 +8,27 @@ from .local_choices import apply_choices, control_values, remember, saved
 CHOICES = 'character_export'
 
 
+def has_prop(folder):
+    from .retarget.layer_profile import read_data
+    try:
+        return folder is not None and bool(read_data(folder/'animation-layers.json').get('prop'))
+    except (OSError,ValueError,TypeError,AttributeError):
+        return False
+
+
+def prop_joint_checkbox():
+    box = QCheckBox(L('Create prop joint','Создать Joint предмета'))
+    box.setToolTip(L('Bake RGB_Prop under the skeleton root, even without meshes. A detected reload also creates '
+                     'RGB_Magazine and RGB_Magazine_New for the dropped and replacement magazines. '
+                     'Bows include separate joints for the two limbs and the draw point.',
+                     'Записать движение на RGB_Prop под корнем скелета, в том числе без мешей. При перезарядке '
+                     'выпавший и новый магазины получат отдельные кости RGB_Magazine и RGB_Magazine_New. '
+                     'У лука будут отдельные кости обоих плеч и точки натяжения тетивы.'))
+    return box
+
+
 class CharacterExportDialog(QDialog):
-    def __init__(self,kind,parent=None,*,take_folder=None):
+    def __init__(self,kind,parent=None,*,take_folder=None,prop_available=None):
         super().__init__(parent)
         self.setWindowTitle(L('Export Character','Экспорт персонажа'))
         self.take_folder = take_folder
@@ -46,6 +65,10 @@ class CharacterExportDialog(QDialog):
         self.mesh=QCheckBox(L('Include character mesh','Включить меш персонажа'));self.mesh.setChecked(True)
         self.mesh.setToolTip(tr('Checked: save the character mesh and skeleton animation. Unchecked: save only the skeleton and animation.'))
         layout.addWidget(self.mesh)
+        self.prop_joint = prop_joint_checkbox()
+        self.has_prop = kind=='mixamo' and (has_prop(take_folder) if prop_available is None else prop_available)
+        self.prop_joint.setVisible(self.has_prop)
+        layout.addWidget(self.prop_joint)
         self.face_export = FaceExportControls(shape_keys=True, pmx_morphs=kind=='pmx')
         self.face_export.format.activated.connect(self.face_format_chosen)
         layout.addWidget(self.face_export)
@@ -128,6 +151,7 @@ class CharacterExportDialog(QDialog):
 
     def reset_defaults(self):
         self._explicit_face_format = False
+        self.prop_joint.setChecked(False)
         self.face_profile = None
         self.map_button.setText(L('Map face channels…','Сопоставить движения лица…'))
         apply_choices(self.remembered_controls(), self.initial_choices)
@@ -170,6 +194,8 @@ class CharacterExportDialog(QDialog):
     def options(self):
         fmt = self.format.currentData()
         options = dict(format=fmt, include_mesh=fmt=='fbx' and self.mesh.isChecked(), **self.face_export.options())
+        if self.has_prop and self.prop_joint.isChecked() and fmt=='fbx':
+            options['prop_joint'] = True
         if options['export_face'] and options['face_format']=='shape_keys' and self.face_profile is not None:
             options['face_rig'] = self.face_profile
         if fmt == 'vmd':

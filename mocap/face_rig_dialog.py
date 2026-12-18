@@ -34,6 +34,7 @@ class FaceMappingDialog(QDialog):
         self.setWindowTitle(L('Facial animation · ARKit', 'Сопоставление мимики · ARKit'))
         self.resize(895, 570)
         self.morphs, self.bones = list(morphs), list(bones)
+        self.cc_kind = rig.cc_profile_kind(self.morphs)
         self.result_profile = None
         self.rows = []
         self.ru = L(False, True)
@@ -171,16 +172,18 @@ class FaceMappingDialog(QDialog):
 
     def update_status(self):
         n = len({b['channel'] for b in self.rows if b.get('target')})
-        self.status.setText(L(f'{n}/52 channels assigned. Tongue movement is unavailable in MediaPipe.',
-                              f'Назначено каналов {n} из 52. MediaPipe не отслеживает движение языка.'))
+        title = {'ic7': 'iClone 7', 'standard': 'CC Standard', 'extended': 'CC Extended'}.get(self.cc_kind)
+        prefix = title + '  ·  ' if title else ''
+        self.status.setText(prefix + L(f'{n}/52 channels assigned. Tongue movement is unavailable in MediaPipe.',
+                                       f'Назначено каналов {n} из 52. MediaPipe не отслеживает движение языка.'))
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(n>0)
 
     def auto(self):
         # Fill empty slots without erasing any manual bindings.
-        mapped = {b['channel'] for b in self.rows if b.get('target')}
-        self.rows = [b for b in self.rows if b.get('target')]
-        self.rows += [b for b in rig.auto_profile(self.morphs)['bindings'] if b['channel'] not in mapped]
-        self.render()
+        try:
+            self.set_profile(rig.auto_profile(self.morphs, self.draft()))
+        except ValueError as error:
+            QMessageBox.warning(self, self.windowTitle(), str(error))
 
     def load(self):
         filename,_ = QFileDialog.getOpenFileName(self,L('Load profile','Загрузить профиль'),'','JSON (*.json)')

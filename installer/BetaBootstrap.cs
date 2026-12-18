@@ -10,9 +10,9 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("RGB Fusion")]
 [assembly: AssemblyProduct("RGB Fusion")]
-[assembly: AssemblyFileVersion("5.0.0.1")]
-[assembly: AssemblyInformationalVersion("5.0.0-beta.1")]
-[assembly: AssemblyVersion("5.0.0.1")]
+[assembly: AssemblyFileVersion("5.1.0.0")]
+[assembly: AssemblyInformationalVersion("5.1.0")]
+[assembly: AssemblyVersion("5.1.0.0")]
 
 static class BetaBootstrap
 {

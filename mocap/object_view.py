@@ -112,11 +112,33 @@ class ObjectGizmo(CameraGizmo):
             self.offset['scale'] = (scales * factor).tolist()
 
 
-@lru_cache(maxsize=3)
-def geometry(kind):
+def _profile_mesh(profile):
+    # Keep the middle ring even for a concave handle. A convex hull bridges the waist.
+    n = 32
+    angle = np.arange(n)*2*np.pi/n
+    vertices = np.array([[.5*np.cos(a)*d/profile[1], y, .5*np.sin(a)*d/profile[1]]
+                         for y,d in zip((-.5,0.,.5),profile) for a in angle])
+    faces = []
+    for i in range(n):
+        j = (i+1)%n
+        for k in (0,n):
+            a,b = k+i,k+j
+            faces.extend(((a,a+n,b),(b,a+n,b+n)))
+        if 0<i<n-1:
+            faces.extend(((0,i,j),(2*n,2*n+j,2*n+i)))
+    return vertices, np.asarray(faces, np.uint32)
+
+
+@lru_cache(maxsize=12)
+def geometry(kind, profile=()):
     from scipy.spatial import ConvexHull
     from .mesh_data import adjacency
 
+    if kind == 'Rod' and profile:
+        vertices, faces = _profile_mesh(profile)
+        offsets, neighbors = adjacency(faces, len(vertices))
+        return vertices, dict(key='object:RodProfile', mode='raw', vertex_count=len(vertices),
+                              faces=faces, offsets=offsets, neighbors=neighbors)
     if kind == 'Box':
         vertices = np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)])
     elif kind == 'Rod':
@@ -170,7 +192,7 @@ def draw_objects(view, painter, native, clear_depth):
                 center = manual_camera.points(center)
                 axis = manual_camera.transform[:3, :3] @ axis
             kind = row['kind']
-            unit, asset = geometry(kind)
+            unit, asset = geometry(kind, tuple(row.get('diameters_mm') or ()))
             vertices = (unit * size) @ axis.T + center
             selected = edit is not None and edit.ident == row['id']
             colors = {'Sphere': (.31, .69, .97), 'Rod': (.72, .65, .88), 'Box': (.44, .81, .59)}
@@ -211,7 +233,7 @@ def draw_objects(view, painter, native, clear_depth):
         for side, hand in enumerate(owner.palm_points(points)):
             if not contacts[side]:
                 continue
-            point = surface_point(row['kind'], pose, hand)
+            point = surface_point(row['kind'], pose, hand, row.get('diameters_mm'))
             if view.camera_edit is not None:
                 point = view.camera_edit.points(point)
             xy, z, _ = view.project(point)

@@ -2,6 +2,20 @@
 
 [All samples](../README.md#motion-samples) · [Test notes](TESTS.md) · [Character notices](../assets/mannequins/NOTICE.md)
 
+## Props in motion
+
+The [5.1 samples](../README.md#props-in-motion) pair a silent recording with the same take on UE5 Manny. The full videos keep the original timing. We trimmed, resized and encoded the recordings in H.264 and made looping WebP previews. The sword preview uses part of the take. The times below refer to the source recording.
+
+| Take | Recording and credit | Excerpt | Source terms |
+|---|---|---|---|
+| [Sword strike](media/sword.mp4) | [Tameshigiri Jan Weiss 18 XII 2025](https://commons.wikimedia.org/wiki/File:Tameshigiri_Jan_Weiss_18_XII_2025.ogg) by Mojmir Churavy, via Wikimedia Commons | 0.12–10.56 s, resized | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Rifle](media/rifle.mp4) | [Instructional Weapons Handling Video](https://www.dvidshub.net/video/554450/instructional-weapons-handling-video) by Lance Cpl. Daniel Lobo, Marine Corps Recruit Depot, Parris Island, via DVIDS. The description also credits Lance Cpl. Debra Rookus for motion imagery. | 07:47.20–07:51.10, cropped and resized | Public domain in the US according to DVIDS · [Use conditions](https://www.dvidshub.net/about/copyright) |
+| [Recurve bow](media/recurve-bow.mp4) | [2019 Archery World Cup Final, Men’s Recurve Semifinal, Mauro Nespoli shoots](https://commons.wikimedia.org/wiki/File:2019-09-07_-_Archery_World_Cup_Final_-_Men%27s_Recurve_-_Semifinal_-_Mauro_Nespoli_shoots.webm) by Voltmetro, via Wikimedia Commons | 2.20–7.00 s, cropped and resized | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.
+
+## Body motion
+
 Each performance MP4 shows an RGB Fusion take from one fixed viewpoint. The mannequin keeps its travel across the floor. The shuffle recording uses a moving camera. Boxing is framed from the waist up, matching the [original recording in BoxingWithML](https://github.com/iv4n-ga6l/BoxingWithML/blob/main/video.mp4). It covers the first 7 seconds, or 420 frames at 60 fps, on the UE4 Mannequin. The seven-second silent preview shows the recording next to the motion capture for comparison.
 
 The six source GIFs below are edited excerpts. The table lists credits and licensing information for each recording. The start time is the requested seek position in the original video. Frame count and rate describe the character MP4.

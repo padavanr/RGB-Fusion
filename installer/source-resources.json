@@ -141,6 +141,71 @@
       "path": "third_party/ue5_mannequin/reference.json",
       "bytes": 35878,
       "sha256": "4e133ce1a5540c1b064c632173976d471b003e2b0cc6bbebef3f08bb25443a27"
+    },
+    {
+      "path": "assets/mannequins/manny.fbx",
+      "bytes": 3652060,
+      "sha256": "ebcc2f0dbcabf40799fce102089ab2658184d114c942240c6bbdf4184e76ce44"
+    },
+    {
+      "path": "assets/mannequins/quinn.fbx",
+      "bytes": 3398012,
+      "sha256": "f46a8242e762a7c0d1de8c103e85df0a8ea5d8b6ab1edc6b297efb5ea3044e3f"
+    },
+    {
+      "path": "assets/mannequins/ue4.fbx",
+      "bytes": 1423804,
+      "sha256": "e3433b7a603b2543db58488232a8c6729a76c147ba0e8e0d5dc9ba66d86fb355"
+    },
+    {
+      "path": "docs/media/ballet.mp4",
+      "bytes": 1087780,
+      "sha256": "1b794d8b09ba76ffcedf470ddf14a4a5f7cff0998b8208f2c6c447148ab0aaa3"
+    },
+    {
+      "path": "docs/media/boxing.mp4",
+      "bytes": 5605120,
+      "sha256": "8f39476e13c83366ea13f2359979312db4265f30ba4fbc588c4e41c64a1b14bf"
+    },
+    {
+      "path": "docs/media/burpee.mp4",
+      "bytes": 598405,
+      "sha256": "d3b3694d98676bec8e4169c5331907651dc276a0e3d5cf4e28147fbe07cce770"
+    },
+    {
+      "path": "docs/media/contacts.mp4",
+      "bytes": 3914719,
+      "sha256": "7db2bc00978d985a03224834ccd2df411dc9fd2a67e157e6d917e6d88c2ed7e5"
+    },
+    {
+      "path": "docs/media/kicks.mp4",
+      "bytes": 1003854,
+      "sha256": "246262da6c413025efd41d9088ccc89149b3097ad38f46530d5518de69a99055"
+    },
+    {
+      "path": "docs/media/parkour.mp4",
+      "bytes": 1019689,
+      "sha256": "486ac04e22b30e706e7d403d8498dac71f865475eb6e37287777c369983f2f10"
+    },
+    {
+      "path": "docs/media/recurve-bow.mp4",
+      "bytes": 6109106,
+      "sha256": "ff4afbb847ef046fee11b2ccb4325c95347d40460947b2c710e3204b59b09016"
+    },
+    {
+      "path": "docs/media/shuffle.mp4",
+      "bytes": 917015,
+      "sha256": "74c2094a55f68d137592f7f974bd44aea4e092bf4f1bed7b47e133f238ae68a4"
+    },
+    {
+      "path": "docs/media/sword.mp4",
+      "bytes": 4942020,
+      "sha256": "fb13b302b056dac9569dfa6cfe4230c3b35acd275a0e905cd30492aa88c91aa3"
+    },
+    {
+      "path": "docs/media/rifle.mp4",
+      "bytes": 2456852,
+      "sha256": "3537c94f6aec2fbf2c4edc51823e905d731a54b2b2f4dd62eaecad5f09a1943b"
     }
   ]
 }

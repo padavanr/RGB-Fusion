@@ -178,6 +178,176 @@ class ObjectTrackTests(unittest.TestCase):
         fitted_moving = fit_grips(moved, observations, ranges, intrinsic, camera, 30.)
         np.testing.assert_allclose(fitted_moving['position']-shift, fitted['position'], atol=1e-7)
 
+    def two_hand_rod(self):
+        # A monocular silhouette permits the opposite depth tilt. Only the two
+        # palm positions together resolve the direction of the inclined shaft.
+        n = 49
+        intrinsic = np.array([[520., 0., 320.], [0., 520., 240.], [0., 0., 1.]])
+        center = np.tile([0., 0., 3.], (n, 1))
+        axis = np.tile([0., .8, .6], (n, 1))
+        ends = center[:, None] + axis[:, None]*np.array([-.5, .5])[None, :, None]
+        hands = center[:, None] + axis[:, None]*np.array([-.22, .2])[None, :, None]
+        raw = Rotation.from_euler('x', np.full(n, -.6))
+        track = dict(position=center+[0., 0., .2], rotation=raw.as_quat(), valid=np.ones(n, bool),
+                     size=np.array([.04, 1., .04]))
+        pixels = project(ends, intrinsic)
+        fraction = (project(hands, intrinsic)[:, :, 1]-pixels[:, :1, 1])/(pixels[:, 1:, 1]-pixels[:, :1, 1])
+        return (track, (pixels, hands, fraction, np.zeros((n, 2)), np.ones((n, 2), bool)),
+                intrinsic, center, axis)
+
+    def test_explicit_pair_recovers_two_contacts_and_directed_axis_on_moving_camera(self):
+        from mocap.object_fbx import payload
+        track, obs, k, center, axis = self.two_hand_rod()
+        n = len(center)
+        ranges = [[(0, n)], [(0, n)]]
+        camera = np.tile(np.eye(4), (n, 1, 1))
+        turn = Rotation.from_euler('y', np.linspace(0., .35, n))
+        camera[:, :3, :3] = turn.as_matrix()
+        camera[:, 0, 3] = np.linspace(.1, -.2, n)
+        track['position'] = turn.inv().apply(track['position']-camera[:, :3, 3])
+        track['rotation'] = (turn.inv()*Rotation.from_quat(track['rotation'])).as_quat()
+        original = {key: value.copy() for key, value in track.items()}
+        for observations in (obs, (obs[0], *(a[:, ::-1] for a in obs[1:]))):
+            fit = fit_grips(track, observations, ranges, k, camera, 30.)
+            np.testing.assert_allclose(turn.apply(fit['position'])+camera[:, :3, 3], center, atol=1e-8)
+            actual = Rotation.from_quat(fit['rotation']).apply([0., 1., 0.])
+            np.testing.assert_allclose(turn.apply(actual), axis, atol=1e-8)
+            np.testing.assert_array_equal(fit['size'], track['size'])
+        row = dict(name='Rod 1', kind='Rod', fps=30., offset=identity_offset())
+        data = payload(row, fit, None)
+        np.testing.assert_allclose(data['position'], fit['position'])
+        np.testing.assert_allclose(Rotation.from_quat(data['rotation']).apply([0., 1., 0.]), actual)
+        for key in original:
+            np.testing.assert_array_equal(track[key], original[key])
+
+    def test_manual_handoff_retains_supporting_palm_and_free_motion(self):
+        track, obs, k, center, axis = self.two_hand_rod()
+        # Prefer precisely the wrong hand at both boundaries of the overlap.
+        obs[3][:25, 0] = 1.
+        obs[3][25:, 1] = 1.
+        fit = fit_grips(track, obs, [[(4, 35)], [(14, 45)]], k, np.eye(4), 30.)
+        pos = fit['position']
+        direction = Rotation.from_quat(fit['rotation']).apply([0., 1., 0.])
+        distance = np.linalg.norm(np.cross(obs[1]-pos[:, None], direction[:, None]), axis=2)
+        np.testing.assert_allclose(distance[10:30, 0], 0., atol=1e-7)
+        np.testing.assert_allclose(distance[19:40, 1], 0., atol=1e-7)
+        np.testing.assert_allclose(pos[19:30], center[19:30], atol=1e-7)
+        np.testing.assert_allclose(direction[19:30], axis[19:30], atol=1e-7)
+        np.testing.assert_allclose(pos[[13, 34]], pos[[14, 35]], atol=1e-7)
+        np.testing.assert_allclose(direction[[13, 34]], direction[[14, 35]], atol=1e-7)
+        self.assertLess(np.linalg.norm(np.diff(direction[13:36], axis=0), axis=1).max(), .55)
+        for key in ('position', 'rotation'):
+            np.testing.assert_array_equal(fit[key][:5], track[key][:5])
+            np.testing.assert_array_equal(fit[key][44:], track[key][44:])
+
+    def test_auto_handoff_sliding_release_and_reacquisition_at_different_fps(self):
+        k = np.array([[520., 0., 320.], [0., 520., 240.], [0., 0., 1.]])
+        for fps in (15, 24, 30, 60, 120):
+            t = np.arange(fps*4)/fps
+            n = len(t)
+            rot = Rotation.from_euler('z', .8*np.sin(3*t))
+            axis = rot.apply([0., 1., 0.])
+            normal = rot.apply([1., 0., 0.])
+            center = np.column_stack([.20*np.cos(t*4), .15*np.sin(t*5), 3.+.12*np.sin(t*2)])
+            expected = [[((fps+3)//4, 3*fps//2), (5*fps//2, 7*fps//2)],
+                        [(fps, 9*fps//4), (3*fps, 15*fps//4)]]
+            active = np.zeros((n, 2), bool)
+            for side, sections in enumerate(expected):
+                for a, b in sections:
+                    active[a:b, side] = True
+            left = np.interp(t, [.5, 1.5, 2., 2.5], [-.35, -.10, .10, .32])
+            right = np.interp(t, [2.2, 2.8], [.25, -.2])
+            hands = center[:, None] + axis[:, None]*np.column_stack([left, right])[..., None]
+            hands += normal[:, None]*(~active[..., None])*.25
+            track = dict(position=center, rotation=rot.as_quat(), valid=np.ones(n, bool), size=np.array([.04, 1., .04]))
+            pixels = project(center[:, None]+axis[:, None]*np.array([-.5, .5])[None, :, None], k)
+            span = pixels[:, 1]-pixels[:, 0]
+            v = project(hands, k)-pixels[:, :1]
+            u = (v*span[:, None]).sum(axis=2)/(span**2).sum(axis=1)[:, None]
+            gaps = np.linalg.norm(v-u[..., None]*span[:, None], axis=2)
+            obs = pixels, hands, u, gaps, np.ones((n, 2), bool)
+            ranges = suggest_grips(obs, fps, (640, 480), track=track, intrinsic=k, camera=np.eye(4))
+            self.assertEqual(ranges, expected, fps)
+            fit = fit_grips(track, obs, ranges, k, np.eye(4), fps)
+            np.testing.assert_allclose(fit['position'], center, atol=1e-7)
+            np.testing.assert_allclose(Rotation.from_quat(fit['rotation']).apply([0., 1., 0.]), axis, atol=1e-7)
+
+    def test_slide_after_changing_sides_does_not_close_the_hand_at_first_overlap(self):
+        for fps in (15, 24, 30, 60, 120):
+            n = fps*2
+            t = np.arange(n)/fps
+            pixels = np.tile([[[120., 150.], [520., 150.]]], (n, 1, 1))
+            u = np.column_stack((np.interp(t, [0., .6, 1.1, 2.], [.8, .8, .2, .2]), np.full(n,.5)))
+            hands = np.zeros((n, 2, 3))
+            hands[:, :, 2] = 2.
+            hands[:, :, 0] = u
+            gap = np.zeros_like(u)
+            gap[(t >= .69) & (t < .97),0] = 80.
+            ranges = suggest_grips((pixels, hands, u, gap, np.ones_like(gap,bool)), fps, (640, 480))
+            self.assertEqual(ranges[1], [(0,n)])
+            self.assertEqual(len(ranges[0]), 2)
+            # The first full inter-frame interval at rest ends one sample
+            # after the first frame at the final position.
+            stationary = int(np.ceil(1.1*fps))
+            self.assertIn(ranges[0][1][0], (stationary, stationary+1))
+            # A normal slide on the same side of the supporting hand should
+            # resume as soon as the contact is detected.
+            u[:,1] = hands[:,1,0] = .94
+            same_side = suggest_grips((pixels, hands, u, gap, np.ones_like(gap,bool)), fps, (640,480))
+            self.assertEqual(same_side[0][1][0], int(np.ceil(.97*fps)))
+
+    def test_auto_depth_rejects_projection_only_and_bridges_short_dropout(self):
+        track, obs, k, center, _ = self.two_hand_rod()
+        track['position'] = center
+        n = len(center)
+        def detect():
+            return suggest_grips(obs, 30., (640, 480), track=track, intrinsic=k)
+        obs[4][24] = False
+        self.assertEqual(detect(), [[(0, n)], [(0, n)]])
+        obs[4][14:21, 0] = False
+        self.assertEqual(detect(), [[(0, 14), (21, n)], [(0, n)]])
+        obs[1][:, 1] *= 1.45  # Same image coordinates, wrong depth.
+        self.assertEqual(detect(), [[(0, 14), (21, n)], []])
+
+    def test_auto_open_palm_requires_confident_visible_fingers_near_the_contact(self):
+        track, obs, k, center, _ = self.two_hand_rod()
+        n = len(center)
+        def detect(points):
+            return suggest_grips(obs, 30., (640, 480), track=track, intrinsic=k, hand_keypoints=points)
+        xy = project(obs[1], k)
+        points = np.zeros((n, 2, 21, 3))
+        points[..., 2] = .9
+        points[:, :, 0, :2] = xy-[0., 10.]
+        for finger in range(4):
+            base = xy+[finger*4.-6., 10.]
+            digit = points[:, :, 5+4*finger:9+4*finger, :2]
+            digit[:] = base[:, :, None]+[[0, 0], [0, 6], [4, 5], [1, -1]]
+            digit[15:32, 0] = base[15:32, 0, None]+[[0, 0], [0, 6], [0, 11], [0, 15]]
+        self.assertEqual(detect(points), [[(0, 15), (32, n)], [(0, n)]])
+        tiny = points.copy()
+        tiny[..., :2] = xy[:, :, None]+.25*(tiny[..., :2]-xy[:, :, None])
+        for bad in (points[:-1], points*[1., 1., .1], points+[100., 0., 0.], points*np.nan, tiny):
+            self.assertEqual(detect(bad), [[(0, n)], [(0, n)]])
+
+    def test_reject_unreliable_pair_and_honor_manual_single_override(self):
+        track, obs, k, center, _ = self.two_hand_rod()
+        n = len(center)
+        obs[3][:, 1] = 1.
+        auto = suggest_grips(obs, 30., (640, 480))
+        self.assertEqual(auto, [[(0, n)], [(0, n)]])
+        single = fit_grips(track, obs, [[(0, n)], []], k, np.eye(4), 30.)
+        self.assertIs(fit_grips(track, obs, [[], []], k, np.eye(4), 30.), track)
+        # The third case stays on the correct camera ray, but the implied
+        # shaft would be much too foreshortened to match the outline.
+        for bad in (obs[1][0, 0], [0., .3, 5.], obs[1][0, 1]*.70, [np.nan]*3):
+            changed = tuple(a.copy() for a in obs)
+            changed[1][:, 1] = bad
+            pair = fit_grips(track, changed, [[(0, n)], [(0, n)]], k, np.eye(4), 30.)
+            for key in ('position', 'rotation'):
+                np.testing.assert_array_equal(pair[key], single[key])
+        obs[0][:, 1] = obs[0][:, 0]
+        self.assertIs(fit_grips(track, obs, [[(0, n)], [(0, n)]], k, np.eye(4), 30.), track)
+
     def test_moving_camera_scale_includes_rotation_and_translation(self):
         from mocap.object_camera_motion import camera_scale_sample, displacement_scale
         intrinsic = np.array([[320.,0.,128.], [0.,320.,128.], [0.,0.,1.]])

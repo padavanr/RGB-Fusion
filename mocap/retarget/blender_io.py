@@ -311,12 +311,35 @@ def preview(out,arm,keyed,n,face_weights=None):
             frames[i,j]=C@np.array(arm.matrix_world@arm.pose.bones[name].matrix@rest_inv[name])@C.T
         frames[i,-1]=np.eye(4)
         if i%30==0:report(f'Preparing animation preview {i+1}/{n}')
+    if keyed and kind == 'mixamo' and (out/'fusion-grasp.json').is_file():
+        from .rod_bake import write_centers
+        write_centers(out, arm, palette, frames)
     frames.flush();del frames
 
 
 def main(args):
     mode,folder,*rest=args;out=Path(folder)
-    if mode=='face_targets':
+    if mode=='keyframe_base':
+        from . import animation_layers as layers
+        n, fps = int(rest[0]), float(rest[1])
+        if not (2 <= n <= 7200 and 1 <= fps <= 120):
+            raise ValueError('Invalid keyframe clip duration or frame rate.')
+        arm, keyed = layers.blank(out, n, fps)
+        preview(out, arm, keyed, n)
+        Path(io_path(out/'bake.json')).write_text(json.dumps(dict(
+            keyed_bones=keyed,frames=n,object_animation_channels=0)),encoding='utf8')
+    elif mode=='layer_anchors':
+        from . import animation_layers as layers
+        folder = Path(rest[0])
+        bpy.ops.wm.open_mainfile(filepath=io_path(folder/'animation.blend'),load_ui=False)
+        arm=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE')
+        info=json.loads(Path(io_path(folder/'bake.json')).read_text(encoding='utf8'))
+        rig=json.loads(Path(io_path(folder/'mixamo-rig.json')).read_text(encoding='utf8'))
+        if bpy.context.scene.frame_start != 1 or bpy.context.scene.frame_end != info['frames']:
+            raise ValueError('Saved animation length differs from its preview.')
+        names = layers.existing_names(folder, info['keyed_bones'], info['frames'])
+        layers.write_anchors(out,arm,info['keyed_bones'],names,rig,info['frames'])
+    elif mode=='face_targets':
         from .custom_face import rig_names
         bpy.ops.wm.open_mainfile(filepath=io_path(Path(rest[0])/'animation.blend'),load_ui=False)
         arm=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE')
@@ -347,6 +370,11 @@ def main(args):
             arm,keyed=blender_bake.bake(rest[0],'motion','stance')
             face_weights=Path(rest[1]) if len(rest)>1 else None
         n=bpy.context.scene.frame_end
+        if rest[0]=='mixamo':
+            from . import animation_layers as layers
+            rig=json.loads(Path(io_path(out/'mixamo-rig.json')).read_text(encoding='utf8'))
+            with np.load(io_path(out/'mixamo-canonical.npz')) as canonical:
+                layers.write_anchors(out,arm,keyed,canonical['names'].tolist(),rig,n)
         preview(out,arm,keyed,n,face_weights)
         Path(io_path(out/'bake.json')).write_text(json.dumps(dict(keyed_bones=keyed,frames=n,object_animation_channels=0)),encoding='utf8')
     elif mode=='export':
@@ -376,25 +404,57 @@ def main(args):
         arm.name='Armature' if preset else rest[3]
         info=json.loads(Path(io_path(folder/'bake.json')).read_text(encoding='utf8'))
         kind=json.loads(Path(io_path(folder/'import.json')).read_text(encoding='utf8'))['kind']
+        refine_grip = None
+        props = ()
+        joints = ()
+        profile_path = Path(io_path(folder/'animation-layers.json'))
+        if kind=='mixamo' and profile_path.is_file():
+            from . import animation_layers as layers
+            from .layer_profile import read_profile
+            anchors = layers.load_anchors(folder)
+            profile = read_profile(folder, anchors)
+            anchors['_export_grip'] = True
+            layers.apply(arm, anchors, profile)
+            if profile.get('prop') and (include_mesh or options.get('prop_joint')):
+                from . import prop_export
+                motions = prop_export.tracks(anchors,profile)
+                if options.get('prop_joint'):
+                    joints = prop_export.add_joints(arm,anchors,motions)
+                if include_mesh:
+                    props = prop_export.add_meshes(arm,profile['prop'],transform,motions,joints)
+            if joints or props or (not profile.get('prop') and profile.get('contacts', {}).get('grip')):
+                from .grip_subframes import prepare
+                refine_grip = prepare(arm, anchors, profile)
+                if joints:
+                    units = np.linalg.norm(np.asarray(arm.matrix_world)[:3,0])
+                    parts = tuple(zip(joints,motions.values()))
+                    refine_grip = prop_export.joint_sampler(*parts[0],refine_grip,units,parts[1:])
+                elif len(props)>1:
+                    refine_grip = prop_export.object_sampler(refine_grip,len(props))
+            if any(layer.get('gaits') for layer in profile['layers']):
+                from .gait_export import prepare
+                refine_grip = prepare(arm, anchors, profile, refine_grip)
         if transform is not None:
             C=np.eye(4);C[:3,:3]=A
             M=Matrix((C@np.asarray(transform)@C.T).tolist())
             for obj in bpy.context.scene.objects:
-                if obj.parent is None:obj.matrix_world=M@obj.matrix_world
+                if obj.parent is None and obj not in props:obj.matrix_world=M@obj.matrix_world
         bpy.ops.object.select_all(action='DESELECT')
         types={'ARMATURE','MESH'} if include_mesh else {'ARMATURE'}
         for obj in bpy.context.scene.objects:
             if obj.type in types:obj.select_set(True)
         bpy.context.view_layer.objects.active=arm
         allowed = set(info['keyed_bones']) | body_dependencies(kind, arm)
+        allowed.update(joints)
         if face_weights:
             from .blender_face import bake_face, verify_fbx_face
+            face_objects = [obj for obj in bpy.context.selected_objects if obj not in props]
             scene = bpy.context.scene
             path = Path(face_weights)
             if options.get('face_rig'):
                 from .custom_face import bake_custom
                 profile=json.loads(Path(io_path(options['face_rig'])).read_text(encoding='utf8'))
-                bones,face_channels=bake_custom(arm,bpy.context.selected_objects,path,
+                bones,face_channels=bake_custom(arm,face_objects,path,
                     scene.frame_start,scene.frame_end,profile,allowed,report)
                 allowed.update(bones)
             else:
@@ -405,12 +465,12 @@ def main(args):
                     allowed.update(eyes)
                     if eyes:
                         report(f'FBX face: {len(eyes)} PMX eye bones')
-                face_channels = bake_face(bpy.context.selected_objects, path,
+                face_channels = bake_face(face_objects, path,
                                           scene.frame_start, scene.frame_end, report,
                                           pmx=kind=='pmx', allow_empty=bool(eyes))
         temp=target.with_name('.'+target.stem+'-'+uuid.uuid4().hex+'.partial.fbx')
         try:
-            with body_only_sampler(arm, allowed), preserve_fbx_specular_tint(kind == 'mixamo' and include_mesh):
+            with body_only_sampler(arm, allowed, refine=refine_grip, props=() if joints else props), preserve_fbx_specular_tint(kind == 'mixamo' and include_mesh):
                 # Presets keep their exact hierarchy. For other rigs,
                 # explicit terminal markers keep Blender's Ignore Leaf Bones
                 # option from removing real terminal finger bones.
@@ -421,6 +481,13 @@ def main(args):
                 raise RuntimeError('Blender could not export the character FBX.')
             if face_weights:
                 verify_fbx_face(temp, *face_channels)
+            if kind == 'mixamo':
+                from .fbx_check import verify
+                report('Checking exported skeleton, frame timing and motion')
+                checked = verify(temp, arm, allowed, out, include_mesh=include_mesh, props=props, joints=joints)
+                report('FBX verified: '+json.dumps(checked))
+                with Path(io_path(out/'fbx-checks.jsonl')).open('a', encoding='utf8') as stream:
+                    stream.write(json.dumps(checked)+'\n')
             Path(io_path(temp)).replace(io_path(target))
         finally:Path(io_path(temp)).unlink(missing_ok=True)
     else:raise ValueError('Unknown character operation')

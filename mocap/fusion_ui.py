@@ -310,6 +310,12 @@ def build_sidebar(w, side, file_menu):
     w.fusion_character = QPushButton(L('Choose character', 'Выбрать персонажа'))
     w.fusion_character.setMenu(w.mannequin_menu)
     column.addWidget(w.fusion_character)
+    from .prop_capture import open_props
+    w.fusion_props = QPushButton(L('Props…', 'Реквизит…'))
+    w.fusion_props.setToolTip(L('Attach an object to the hands of a captured character',
+                                'Привязать предмет к рукам персонажа с захватом движения'))
+    w.fusion_props.clicked.connect(lambda: open_props(w))
+    column.addWidget(w.fusion_props)
     w.fusion_export = QPushButton()
     w.fusion_export.clicked.connect(lambda: w.save_fbx(quick=plain_fbx(w)))
     column.addWidget(w.fusion_export)
@@ -354,7 +360,21 @@ def refresh(w):
     w.fusion_open.setEnabled(idle)
     w.fusion_advanced.setVisible(tools and not multi)
     w.fusion_advanced.setEnabled(idle and w.video_readable)
-    w.fusion_character.setEnabled(w.mannequin_menu.isEnabled())
+    w.fusion_character.setEnabled(idle and w.mannequin_menu.isEnabled())
+    if hasattr(w, 'fusion_props'):
+        w.fusion_props.setEnabled(idle)
+    selected = w.selected_character()
+    name = selected['name'] if selected and selected.get('visible', True) else ''
+    if name:
+        from PySide6.QtCore import Qt
+        from .theme import ui_px
+        label = w.fusion_character.fontMetrics().elidedText(name, Qt.ElideMiddle, ui_px(205))
+        w.fusion_character.setText(label.replace('&', '&&'))
+    else:
+        w.fusion_character.setText(L('Choose character', 'Выбрать персонажа'))
+    w.fusion_character.setToolTip((name + '\n' if name else '') + L(
+        'Choose a character before or after opening a video. Fusion applies the motion automatically for one actor.',
+        'Можно выбрать персонажа до или после открытия видео. Если актёр один, Fusion перенесёт движение автоматически.'))
     quick = plain_fbx(w)
     w.fusion_export.setText(L('Export FBX…', 'Экспорт FBX…') if quick else w.export_action.text())
     w.fusion_export.setToolTip(L(
@@ -368,7 +388,7 @@ def refresh(w):
     w.fusion_export_all.setVisible(multiple)
     w.fusion_export_all.setEnabled(idle)
     result = bool(w.export_action.isEnabled() or w.characters or w.project is not None)
-    w.fusion_character.setVisible(result)
+    w.fusion_character.setVisible(True)
     w.fusion_export.setVisible(result)
     if multiple and w.selected_character() and not quick:
         w.fusion_export.setText(L('Export selected…','Экспорт выбранного…'))

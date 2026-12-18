@@ -25,6 +25,17 @@ def face_track(objects, path, frames, *, pmx=False):
         from .pmx_face import remap, vertex_morph_names
         channels, weights = remap(channels, weights, vertex_morph_names(objects))
         return channels, weights, str
+    # CC uses split morphs for one expression. Share the GUI's exact bindings
+    # with the GPU preview and with exports made without an explicit profile.
+    from ..face_rig import auto_profile, cc_profile_kind
+    from .custom_face import rig_names
+    morphs = rig_names(objects)
+    if cc_profile_kind(morphs):
+        source = {name: i for i, name in enumerate(channels)}
+        targets = {b['target']: source[b['channel']] for b in auto_profile(morphs)['bindings']
+                   if b['channel'] in source}
+        if targets:
+            return list(targets), weights[:, list(targets.values())], str
     return channels, weights, key_name
 
 

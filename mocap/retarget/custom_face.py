@@ -5,7 +5,7 @@ from ..face_rig import validate_profile
 
 
 def rig_names(objects):
-    return sorted({key.name for obj in objects if obj.type == 'MESH'
+    return sorted({key.name for obj in objects if getattr(obj, 'type', 'MESH') == 'MESH'
                    if (shapes := obj.data.shape_keys) is not None and shapes.use_relative
                    for key in shapes.key_blocks[1:]})
 

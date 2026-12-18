@@ -1,25 +1,48 @@
 # <img src="assets/rgbmocap-icon.png" width="46" alt=""> RGB Fusion
 
-**[Download RGB Fusion for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.0.0/RGB.Fusion.Download.exe)** · 68.36 GB offline ZIP · [Release files and checksums](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.0.0)
+**[Download RGB Fusion 5.1 for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe)** · 629.5 KiB · [Release notes and SHA-256](docs/RELEASE_5_1.md) · [Русский](docs/FUSION_RU.md)
 
-[Windows guide](docs/FUSION_EN.md#first-launch) · [Motion samples](#motion-samples) · [Characters](docs/FUSION_EN.md#characters) · [Test results](docs/TESTS.md) · [Release notes](docs/PUBLIC_BETA.md) · [Author and support](#author-and-support)
+[First take](#first-take) · [Props in motion](#props-in-motion) · [Motion samples](#motion-samples) · [Characters](docs/FUSION_EN.md#characters) · [Test results](docs/TESTS.md) · [Author and support](#author-and-support)
 
-Turn a video into an animated character. Review the take on a floor grid, adjust how the hands and feet make contact, then export an FBX. Processing runs locally on Windows with an NVIDIA GPU.
+Turn a video into an animated character. Pick your rig, run the capture and review the motion on a floor grid. If the performer is holding something, load your own model and check how it sits in their hands. Export the character and the prop together as one FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
-![The same dance on Manny, the reconstructed performer and Quinn in RGB Fusion](docs/media/workspace.png)
+[![A two-handed sword strike in the recording and on UE5 Manny](docs/media/sword.webp)](docs/media/sword.mp4)
+
+[Watch the full take · 1080p · 30 fps](docs/media/sword.mp4) · [Recording and credits](docs/REFERENCES.md#props-in-motion)
 
 ## First take
 
-Open **RGB.Fusion.Download.exe** and choose **Save ZIP**. It assembles the GitHub release files into one **RGB Fusion.zip** and checks its SHA-256. To resume, choose the same location and file name. GitHub’s **Code → Download ZIP** gives you the source code only.
+**Already have 5.0.0?** Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe) and drop the folder containing `RGB Fusion.exe` and `App` into the window. Click **Install 5.1.0**. Keep your existing models, projects and settings. No archive download is needed.
 
-Use Windows x64 with an NVIDIA GPU, a current driver and OpenGL 4.3. The archive includes the [models and runtimes for this build](docs/PUBLIC_BETA.md#components-and-use). Capture, face tracking, character preview and FBX export run offline from the same folder. No extra software or accounts are required.
+**Installing for the first time?** In the same window, choose the [base ZIP](docs/PUBLIC_BETA.md#downloads) option. The downloader assembles and verifies the 68.36 GB offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive, then select that folder in the update window and install 5.1.0.
 
-1. Extract the entire ZIP to a short, writable path on a local NTFS drive. The extracted files take about **80 GB**. We recommend **100 GB of free space** in addition to the ZIP.
-2. Open **RGB Fusion\RGB Fusion.exe**. Keep `Start here.txt` and `App` beside it. On first launch, Fusion checks the models and updates local paths automatically.
-3. Click **Open video**, then **Run RGB Fusion**. The default is **30 fps** with automatic travel and foot contact correction.
-4. Click **Export FBX** and choose where to save. To use a different rig, select **Choose character** before export.
+Use Windows x64, a current NVIDIA driver and OpenGL 4.3. Allow **100 GB of free space** in addition to the ZIP. GitHub’s **Code → Download ZIP** contains only the source files.
 
-For 60 fps footage or face tracking, open **More tools → Capture settings**. For additional export formats and options, use **File → Export**.
+1. Open `RGB Fusion.exe`. Leave `Start here.txt` and `App` beside it.
+2. Click **Open video**. Use **Choose character** if you already know which rig you want.
+3. Click **Run RGB Fusion**. The default is **30 fps** with automatic travel and foot contact correction.
+4. Play the take. Click **Export FBX** and choose where to save.
+
+For original frame rates or face capture, open **More tools → Capture settings**. [Windows guide](docs/FUSION_EN.md#first-launch) · [Update preferences](docs/FUSION_UPDATES.md#for-users)
+
+![The same dance on Manny, the reconstructed performer and Quinn in RGB Fusion](docs/media/workspace.png)
+
+## Props in motion
+
+Watch the support hand as the performer drops to one knee. In **Props**, you can set the moment a second hand joins the grip or leaves it. Fusion uses the recorded hands to place your FBX or OBJ. Try a different model on the same take without running capture again.
+
+| Two-handed grip | Bow tilt |
+|:---:|:---:|
+| [![Recording beside a two-handed grip on Manny](docs/media/rifle.webp)](docs/media/rifle.mp4) | [![Recurve bow in the recording and on Manny](docs/media/recurve-bow.webp)](docs/media/recurve-bow.mp4) |
+| [Rifle · 1080p](docs/media/rifle.mp4) | [Recurve bow · 1080p](docs/media/recurve-bow.mp4) |
+
+Each clip keeps the recording and the character in sync. The Fusion camera stays fixed throughout the shot. The prop models were used as supplied, with no manual grip adjustments.
+
+Press **E** and drag a ring to turn the prop around the hand. **Ctrl** snaps the angle in 15° steps. For Maya, enable **Create prop joint** to carry the movement into the FBX on a separate `RGB_Prop` joint.
+
+[Grip and handoff controls](docs/FUSION_EN.md#props) · [Recordings and credits](docs/REFERENCES.md#props-in-motion) · [FBX checks](docs/TESTS.md#fusion-51)
+
+<sub>The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.</sub>
 
 ## Motion samples
 
@@ -42,17 +65,10 @@ The left column shows the recording. Open a character preview for the full 1080p
 
 [Original recordings, timecodes and licenses](docs/REFERENCES.md) · [Test setup](docs/TESTS.md#test-setup)
 
-## Hands and landings
-
-[![Hand and foot contact on Xbot and Manny, before and after correction](docs/media/contacts.webp)](docs/media/contacts.mp4)
-
-[Watch in 1080p · 60 fps](docs/media/contacts.mp4) · [Palm support](docs/TESTS.md#contacts-and-occlusion) · [Landing measurements](docs/TESTS.md#landings)
-
-On frame 56 of the burpee, the base of Xbot’s right palm was 208 mm above the floor. After correction the gap was 4.2 mm. The comparison also shows Manny landing at 30 and 60 fps. Each pair uses the same input motion.
-
 ## Working with a take
 
 - **Characters** — The offline build includes Manny, Quinn, the UE4 Mannequin and Mixamo Xbot. Preview the reconstructed RGB surface or [map a custom skeleton](docs/FUSION_EN.md#custom-fbx). Check the automatic bone matches and assign missing joints by hand.
+- **Motion cleanup** — Fusion checks elbow and wrist movement against the recording and accounts for the proportions of your rig. [Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) checks foot support and adds smoothing when it improves the take.
 - **Travel** — Turn off **Follow Actor** to inspect the path. For a fixed camera, [Precision mode](docs/FUSION_EN.md#recording-and-travel) uses the performer’s height and a measured floor segment.
 - <a id="unreal-engine-metahuman-live-streaming"></a>**Face** — [Transfer facial motion](docs/FUSION_EN.md#face) to compatible blendshapes or facial bones. Export a Live Link Face CSV for a MetaHuman workflow.
 - **Several performers** — [Assign characters](docs/FUSION_EN.md#several-performers) to separate tracks and export one or all of them.
@@ -60,7 +76,7 @@ On frame 56 of the burpee, the base of Xbot’s right palm was 208 mm above the 
 
 ## Known limitations
 
-Wrapped or hidden fingers can open during a punch. Hands may still intersect a custom mesh. Check fast landings, jump height and travel in depth before using the take. The [FBX round trip](docs/TESTS.md#fbx-round-trip) checks how closely a pose survives export and reimport. Compare the motion with the recording to judge the capture itself.
+Check the direction of a hidden blade and the timing of fast grip changes. If the performer puts a prop down, it can keep following the hand. Each take supports one prop. Wrapped or hidden fingers can open during a punch. Hands may still intersect a custom mesh. Check fast landings, jump height and travel in depth before using the take. The [FBX round trip](docs/TESTS.md#fbx-round-trip) checks how closely a pose survives export and reimport. Compare the motion with the recording to judge the capture itself.
 
 ## Author and support
 
