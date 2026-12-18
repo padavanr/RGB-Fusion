@@ -6,9 +6,9 @@
 
 Turn a video into an animated character. Pick your rig, run the capture and review the motion on a floor grid. If the performer is holding something, load your own model and check how it sits in their hands. Export the character and the prop together as one FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
-[![A two-handed sword strike in the recording and on UE5 Manny](docs/media/sword.webp)](docs/media/sword.mp4)
+[![Fingers close around a sword grip and a rifle handguard in RGB Fusion](docs/media/grip.webp)](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
 
-[Watch the full take · 1080p · 30 fps](docs/media/sword.mp4) · [Recording and credits](docs/REFERENCES.md#props-in-motion)
+[Watch the full grip demo in English · 24 s · 1080p](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4) · [Download MP4](https://raw.githubusercontent.com/padavanr/RGB-Fusion/715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
 
 ## First take
 
@@ -36,7 +36,11 @@ Watch the support hand as the performer drops to one knee. In **Props**, you can
 | [![Recording beside a two-handed grip on Manny](docs/media/rifle.webp)](docs/media/rifle.mp4) | [![Recurve bow in the recording and on Manny](docs/media/recurve-bow.webp)](docs/media/recurve-bow.mp4) |
 | [Rifle · 1080p](docs/media/rifle.mp4) | [Recurve bow · 1080p](docs/media/recurve-bow.mp4) |
 
-Each clip keeps the recording and the character in sync. The Fusion camera stays fixed throughout the shot. The prop models were used as supplied, with no manual grip adjustments.
+[![A two-handed sword strike in the recording and on UE5 Manny](docs/media/sword.webp)](docs/media/sword.mp4)
+
+[Sword · 1080p · 30 fps](docs/media/sword.mp4)
+
+In all three clips, Fusion keeps the recording and the character in sync. The Fusion camera stays fixed throughout the shot. The prop models were used as supplied, with no manual grip adjustments.
 
 Press **E** and drag a ring to turn the prop around the hand. **Ctrl** snaps the angle in 15° steps. For Maya, enable **Create prop joint** to carry the movement into the FBX on a separate `RGB_Prop` joint.
 
