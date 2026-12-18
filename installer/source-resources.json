@@ -206,6 +206,11 @@
       "path": "docs/media/rifle.mp4",
       "bytes": 2456852,
       "sha256": "3537c94f6aec2fbf2c4edc51823e905d731a54b2b2f4dd62eaecad5f09a1943b"
+    },
+    {
+      "path": "docs/media/grip-en.mp4",
+      "bytes": 3329994,
+      "sha256": "03eabd7894f9bae5c0193cdf958afb2cf108dcb416255a06a0a1d6d155feca64"
     }
   ]
 }

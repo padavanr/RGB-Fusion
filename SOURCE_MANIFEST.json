@@ -11,8 +11,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 3257,
-      "sha256": "cdc064dc9ebf912b35c7e35ce88fc5a5bf7003b4f21e78694356af80478723a6"
+      "bytes": 3305,
+      "sha256": "ee1372724f96d9d3666eea71ddf29fa8ae35aaa542f59c7e2053d2f10f5871ae"
     },
     {
       "path": "AGENTS.md",
@@ -413,6 +413,16 @@
       "path": "docs/media/contacts.webp",
       "bytes": 2293490,
       "sha256": "2fdfd42b5e098a7572b08e736c0bad6227d4401882c2e1eb1d18b00ceaf1ea97"
+    },
+    {
+      "path": "docs/media/grip-en.mp4",
+      "bytes": 3329994,
+      "sha256": "03eabd7894f9bae5c0193cdf958afb2cf108dcb416255a06a0a1d6d155feca64"
+    },
+    {
+      "path": "docs/media/grip.webp",
+      "bytes": 255114,
+      "sha256": "6a72668d23979b5dac51212c711b807e78af043b576cfc65992275bc8a0bc717"
     },
     {
       "path": "docs/media/kicks-source.gif",
@@ -1426,8 +1436,8 @@
     },
     {
       "path": "installer/source-resources.json",
-      "bytes": 7887,
-      "sha256": "a65cc60660cf5f3b83767b3c0458fde725937c8f6bbcb55b3fc0257d58592aff"
+      "bytes": 8052,
+      "sha256": "5dc8e50223f0cfaf4ccd243b83befec2332fd091bebed8410dc50e523b72d3cb"
     },
     {
       "path": "installer/verify_gemx.py",
