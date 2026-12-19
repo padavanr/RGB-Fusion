@@ -11,7 +11,8 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox, QWidget
 
@@ -316,6 +317,103 @@ class KeyframeEditorTests(unittest.TestCase):
         self.assertTrue(d.locks['feet'])
         d.undo.click()
         self.assertFalse(d.locks['feet'])
+
+    def test_click_contact_badge_changes_only_frames_after_the_key(self):
+        d = self.active_editor()
+        w = d.view
+        d.seek(10)
+        d.set_contact('LeftHand', 4, 30, 'pin')
+        d.set_contact('RightFoot', 8, 12, 'pin')
+        other = deepcopy(d.locks['edits']['RightFoot'])
+
+        def click():
+            pt = np.rint(w._controls()['LeftHand'] + w.CONTACT_OFFSET).astype(int)
+            self.assertEqual(w._contact_badge_hit(pt), 'LeftHand')
+            QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, QPoint(*map(int, pt)))
+
+        click()
+        self.assertEqual(d.locks['edits']['LeftHand'][1], [10, 30, None])
+        self.assertEqual(d.locks['keys']['LeftHand'], [[10, 'free']])
+        self.assertIn('LeftHand', w.released)
+        self.assertNotIn('LeftHand', w.locked)
+        d.seek(30)
+        self.assertNotIn('LeftHand', w.released)
+        d.seek(19)
+        click()
+        a, b, target = d.locks['edits']['LeftHand'][-1]
+        self.assertEqual((a, b), (19, 30))
+        d.seek(9)
+        self.assertIn('LeftHand', w.locked)
+        d.seek(18)
+        self.assertIn('LeftHand', w.released)
+        d.seek(19)
+        self.assertEqual(len(target), 12)
+        self.assertIn('LeftHand', w.locked)
+        self.assertEqual(d.locks['edits']['RightFoot'], other)
+        d.undo.click()
+        self.assertIn('LeftHand', w.released)
+        d.undo.click()
+        self.assertIn('LeftHand', w.locked)
+
+    def test_inserting_a_contact_key_keeps_future_keys(self):
+        from mocap.retarget import contact_lock
+        config = contact_lock.settings(30.)
+        contact_lock.key(config,'LeftFoot',8,40,'free')
+        contact_lock.key(config,'LeftFoot',22,40,'auto')
+        contact_lock.key(config,'LeftFoot',2,40,'free')
+        self.assertEqual(config['keys']['LeftFoot'], [[2,'free'],[8,'free'],[22,'auto']])
+        self.assertFalse(contact_lock.released(config,'LeftFoot',1))
+        self.assertTrue(contact_lock.released(config,'LeftFoot',21))
+        self.assertFalse(contact_lock.released(config,'LeftFoot',22))
+
+    def test_prop_hand_badge_hovers_releases_and_restores_without_editing_grip_keys(self):
+        d = self.active_editor()
+        w = d.view
+        d.profile['prop'] = dict(kind='torch',motion='follow', keys=[[0,'right']],
+                                 length_cm=42.,spacing_cm=10.,diameter_mm=30.,
+                                 angles=[0.]*3,offset_cm=[0.]*3,stabilize=False)
+        d.seek(8)
+        d.sync()
+        prop = deepcopy(d.profile['prop'])
+        self.assertIn('RightHand', w.locked)
+
+        def click():
+            pt = np.rint(w._controls()['RightHand'] + w.CONTACT_OFFSET).astype(int)
+            self.assertEqual(w._contact_badge_hit(pt), 'RightHand')
+            pos = QPoint(*map(int,pt))
+            move = QMouseEvent(QEvent.MouseMove, QPointF(pos), QPointF(w.mapToGlobal(pos)),
+                               Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+            QApplication.sendEvent(w, move)
+            self.assertEqual(w.contact_hover, 'RightHand')
+            QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, pos)
+
+        d.select('RightHand')
+        QTest.keyClick(w, Qt.Key_S)
+        self.assertEqual(d.locks['keys']['RightHand'], [[8,'auto']])
+        d.seek(12)
+        click()
+        self.assertIn('RightHand', w.released)
+        self.assertNotIn('RightHand', w.locked)
+        self.assertEqual(d.locks['edits']['RightHand'], [[12,d.n,None]])
+        self.assertEqual(d.profile['prop'],prop)
+        d.seek(17)
+        QTest.keyClick(w, Qt.Key_S)
+        self.assertIn(17, d.timeline.keys[0])
+        self.assertEqual(d.timeline.contact_keys['RightHand'][17],'free')
+        d.seek(25)
+        click()
+        QTest.keyClick(w, Qt.Key_S)
+        self.assertEqual(d.locks['keys']['RightHand'], [[8,'auto'],[12,'free'],[17,'free'],[25,'auto']])
+        self.assertEqual(d.profile['prop'],prop)
+        snapshot = json.loads(json.dumps(d.checked()))
+        fresh = self.editor(snapshot)
+        for frame, expected in ((11,True),(12,False),(24,False),(25,True),(38,True),(16,False)):
+            fresh.seek(frame)
+            self.assertEqual('RightHand' in fresh.view.locked,expected,frame)
+        d.undo.click() # pose key only; the return click remains
+        self.assertIn('RightHand',w.locked)
+        d.undo.click()
+        self.assertIn('RightHand',w.released)
 
     def test_motion_audit_timeline_jump_apply_mute_and_invalidate(self):
         from mocap.motion_audit_ui import AuditDialog

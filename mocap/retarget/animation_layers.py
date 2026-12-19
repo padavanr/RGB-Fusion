@@ -79,7 +79,17 @@ def value(layer, role, frame):
     if i == 0 or i == len(keys):
         return keys[0 if i == 0 else -1][1:]
     a, b = keys[i-1], keys[i]
+    if frame == a[0]:
+        return a[1:]
     t = _smooth((frame-a[0])/(b[0]-a[0]))
+    if _rotational(role):
+        angles, turns = _continuous_angles(keys)
+        near = angles[i-1] + t*(angles[i]-angles[i-1])
+        if turns[i-1]:
+            return near.tolist()
+        weight = (weight_at(layer,frame) if 'weight' in layer else 1.) or 1.
+        xyz = _near_angles(_qmatrix(rotation_at(layer,role,frame,weight)),near*weight)/weight
+        return np.where(abs(xyz)<1.e-12,0.,xyz).tolist()
     return [x+t*(y-x) for x, y in zip(a[1:], b[1:])]
 
 
@@ -102,6 +112,76 @@ def _rotation(xyz):
                      cx*sy*cz+sx*cy*sz, cx*cy*sz-sx*sy*cz), axis=-1)
 
 
+def _rotational(role):
+    return role not in ('Root', pivot_layers.MOVE) and role not in contact_lock.IK
+
+
+def _continuous_angles(keys):
+    values = np.asarray(keys,dtype=float)[:,1:]
+    changes = np.diff(values,axis=0)
+    # Keep intentionally unwrapped spins, but don't turn a wrap near ±180
+    # (including a pose sampled at 181 degrees) into a full revolution.
+    a,b = values[:-1], values[1:]
+    seam = (a*b < 0.) & (np.minimum(abs(a),abs(b)) >= 150.) & (np.maximum(abs(a),abs(b)) <= 225.)
+    turns = (abs(changes)>180.+1.e-8) & (np.maximum(abs(a),abs(b))>180.+1.e-8) & ~seam
+    wrap = (abs(changes)>180.+1.e-8) & ~turns
+    travel = np.where(wrap, (changes+180.) % 360. - 180., changes)
+    return np.concatenate((values[:1], values[:1]+np.cumsum(travel,axis=0))), np.any(turns,axis=1)
+
+
+def _slerp(a, b, t):
+    dot = np.sum(a*b,axis=-1,keepdims=True)
+    b = np.where(dot<0.,-b,b)
+    dot = np.clip(abs(dot),0.,1.)
+    angle = np.arccos(dot)
+    denominator = np.maximum(np.sin(angle),1.e-12)
+    q = np.where(dot > .9995, a+(b-a)*t,
+                 (np.sin((1.-t)*angle)*a + np.sin(t*angle)*b)/denominator)
+    return q/np.linalg.norm(q,axis=-1,keepdims=True)
+
+
+def rotation_at(layer, role, frame, weight=1.):
+    """Shortest eased orientation arc; keep explicit multi-turn channels."""
+    keys = layer['keys'].get(role)
+    if not keys:
+        return np.broadcast_to([1.,0.,0.,0.],np.shape(frame)+(4,)).copy()
+    angles, turns = _continuous_angles(keys)
+    u = np.interp(frame, [row[0] for row in keys], np.arange(len(keys)))
+    i = np.asarray(u).astype(int)
+    j = np.minimum(i+1,len(keys)-1)
+    w = np.asarray(weight)[...,None]
+    t = np.asarray(_smooth(u-i))[...,None]
+    a,b = angles[i]*w,angles[j]*w
+    explicit = np.r_[turns,False][i][...,None]
+    qa,qb = _rotation(a),_rotation(b)
+    single_axis = np.count_nonzero(abs(b-a)>1.e-10,axis=-1,keepdims=True) <= 1
+    arc = np.where(explicit | single_axis, _rotation(a+t*(b-a)), _slerp(qa,qb,t))
+    q = np.where(t==0.,qa,np.where(t==1.,qb,arc))
+    return np.where(np.linalg.norm(q[...,1:],axis=-1,keepdims=True)<1.e-12,[1.,0.,0.,0.],q)
+
+
+def _qmatrix(q):
+    w,x,y,z = q
+    return np.array([[1.-2.*(y*y+z*z), 2.*(x*y-w*z), 2.*(x*z+w*y)],
+                     [2.*(x*y+w*z), 1.-2.*(x*x+z*z), 2.*(y*z-w*x)],
+                     [2.*(x*z-w*y), 2.*(y*z+w*x), 1.-2.*(x*x+y*y)]])
+
+
+def _near_angles(m, near):
+    c = np.hypot(m[0,0],m[1,0])
+    y = np.degrees(np.arctan2(-m[2,0],c))
+    if c < 1.e-9:
+        sign = np.sign(y)
+        angle = np.degrees(np.arctan2(-m[1,2],m[1,1]))
+        diff = (angle-near[0]+sign*near[2]+180.) % 360.-180.
+        return near + [diff*.5,(y-near[1]+180.) % 360.-180.,-sign*diff*.5]
+    x = np.degrees(np.arctan2(m[2,1],m[2,2]))
+    z = np.degrees(np.arctan2(m[1,0],m[0,0]))
+    options = np.array([[x,y,z],[x+180.,180.-y,z+180.]])
+    delta = (options-near+180.) % 360.-180.
+    return near + delta[np.argmin(np.sum(delta**2,axis=1))]
+
+
 def _mul(a, b):
     w, x, y, z = a.T
     s, i, j, k = b.T
@@ -117,19 +197,17 @@ def _deltas(profile, frame, roles=None):
         influence=weight_at(layer,frame)
         if not np.any(influence):
             continue
-        if not np.isscalar(influence):
-            influence=influence[:,None]
         for role, keys in layer['keys'].items():
             if not keys or role in contact_lock.IK or (roles is not None and role not in roles):
                 continue
-            xyz = _sample(layer, role, frame)*influence
-            if not np.any(xyz):
-                continue
             if role == 'Root':
-                result[role] = result.get(role, 0.)+xyz*.01
+                xyz = _sample(layer, role, frame)*np.asarray(influence)[...,None]
+                if np.any(xyz):
+                    result[role] = result.get(role, 0.)+xyz*.01
             else:
-                q = _rotation(xyz)
-                result[role] = _mul(result[role], q) if role in result else q
+                q = rotation_at(layer,role,frame,influence)
+                if np.any(q[...,1:]):
+                    result[role] = _mul(result[role], q) if role in result else q
     return result
 
 
@@ -206,8 +284,164 @@ def _pose(matrices, frame, anchors, deltas):
     return result
 
 
-def _corrections(posed, frame, anchors, profile, diagnostics=None):
+def _arm_channels(hand):
+    side = hand[:-4]
+    return {side+'Shoulder', side+'Arm', side+'ForeArm', hand, hand+'IK',
+            *(r for r in FINGERS if r.startswith(side))}
+
+
+def _held_profile(profile, hands):
+    """Reference motion excludes edits of the hands being moved independently."""
+    channels = set().union(*(_arm_channels(h) for h in hands))
+    config = profile.get('contacts', {})
+    edits = {r: rows for r, rows in config.get('edits', {}).items() if r not in hands}
+    stack = []
+    for layer in profile['layers']:
+        if layer.get('pivot', {}).get('target') in hands:
+            stack.append(dict(layer, mute=True))
+        elif channels.intersection(layer['keys']):
+            stack.append(dict(layer, keys={r: keys for r, keys in layer['keys'].items()
+                                           if r not in channels}))
+        else:
+            stack.append(layer)
+    return dict(profile, layers=stack, contacts=dict(config, edits=edits))
+
+
+def _finger_release_delta(delta, age, duration):
+    """Fade only the procedural curl, in its local joint space."""
+    if age <= 0:
+        return delta
+    gain = 1. - _smooth(age/duration)
+    q = np.asarray(delta) * (gain if delta[0] >= 0. else -gain)
+    q[0] += 1. - gain
+    return q / np.linalg.norm(q)
+
+
+def _authored_fingers(profile, frame):
+    # Set Key can record a neutral pose on every bone. A zero-only track
+    # should not disable the transition; real edits, including a zero key
+    # on an otherwise animated curve, take precedence for that finger.
+    return {role for layer in weighted_layers(profile)
+            if not layer['mute'] and weight_at(layer, frame) > 0.
+            for role, keys in layer['keys'].items()
+            if role in FINGERS and any(any(key[1:]) for key in keys)}
+
+
+def _grip_approach(posed, closed, corrections, hand, frame, edge, end, anchors, profile):
+    """Ease into reattachment without overwriting authored keys or moving the prop."""
+    channels = _arm_channels(hand)
+    fps = profile.get('contacts', {}).get('fps',30.)
+    first = max(edge, end-max(3,round(.20*fps)))
+    if frame <= first:
+        return
+    for layer in weighted_layers(profile):
+        if layer['mute'] or not weight_at(layer,frame):
+            continue
+        tracks = pivot_layers.CHANNELS if layer.get('pivot', {}).get('target') == hand else channels
+        for role in tracks:
+            keys = layer['keys'].get(role, ())
+            if any(any(k[1:]) for k in keys):
+                first = max([first, *(k[0] for k in keys if first <= k[0] < end)])
+    if frame <= first:
+        return
+    amount = _smooth((frame-first)/(end-first))
+    _match_arm_pose(posed,closed,corrections,hand,frame,anchors,amount)
+
+
+def _match_arm_pose(posed, closed, corrections, hand, frame, anchors, amount):
+    from .full_body_ik import _basis, _quat, _weighted_turn
+    channels = _arm_channels(hand)
+    bind = anchors['bind']
+    roles, parents = anchors['roles'], anchors['parents']
+    open_pose = _pose(posed,frame,anchors,corrections)
+    current, desired = open_pose[:len(bind)] @ bind, closed[:len(bind)] @ bind
+    for role in channels.intersection(roles):
+        i = roles[role]
+        parent = parents[i]
+        a,b = current[i,:3,:3], desired[i,:3,:3]
+        if parent >= 0:
+            a = np.linalg.solve(current[parent,:3,:3],a)
+            b = np.linalg.solve(desired[parent,:3,:3],b)
+        q = _quat(_weighted_turn(np.eye(3),_basis(a).T @ _basis(b),amount))
+        corrections[role] = _mul(corrections[role],q) if role in corrections else q
+
+
+def _two_hand_release(posed, source_pose, frame, anchors, profile, diagnostics):
+    """Preserve the other hand and prop; carry the opened arm's last held local offset."""
     from .full_body_ik import solve
+    from .prop_motion import timing, transform
+    prop, config = profile['prop'], profile.get('contacts', {})
+    if source_pose is None or frame > prop.get('drop_frame', frame):
+        return None
+    starts = {h: contact_lock.released_since(config,h,frame) for h in contact_lock.HANDS}
+    starts = {h: edge for h,edge in starts.items() if edge is not None}
+    weights = timing(anchors,prop,config.get('fps',30.))
+    resumed = set()
+    for j,h in enumerate(contact_lock.HANDS):
+        if h in starts or weights[frame,j] <= .01:
+            continue
+        edge = contact_lock.regripped_from(config,h,frame)
+        if edge is not None and np.all(weights[edge,:2] > .01):
+            resumed.add(h)
+    if not resumed and not any(np.all(weights[edge,:2] > .01) for edge in starts.values()):
+        return None
+
+    reference = _held_profile(profile,set(starts)|resumed)
+    ref = _pose(source_pose, frame, anchors, _deltas(reference, frame))
+    locked = _corrections(ref, frame, anchors, reference, diagnostics,
+                          source_pose=source_pose, hold_grip=True)
+    closed = _pose(ref,frame,anchors,locked)
+    rigid = transform(closed,frame,anchors,prop)
+    corrections = dict(locked)
+    authored = _authored_fingers(profile, frame)
+    fade_frames = max(4, round(.18 * config.get('fps', 30.)))
+    samples = {frame: locked}
+    for hand, edge in starts.items():
+        if edge not in samples:
+            raw = contact_lock.frames_for(anchors)[edge] if 'folder' in anchors else source_pose
+            edge_pose = _pose(raw,edge,anchors,_deltas(reference,edge))
+            samples[edge] = _corrections(edge_pose,edge,anchors,reference,
+                                         source_pose=raw,hold_grip=True)
+        for channel in _arm_channels(hand):
+            corrections.pop(channel,None)
+            if channel not in samples[edge]:
+                continue
+            delta = samples[edge][channel]
+            if channel in FINGERS:
+                if channel in authored or frame-edge >= fade_frames:
+                    continue
+                delta = _finger_release_delta(delta, frame-edge, fade_frames)
+            corrections[channel] = delta
+
+    # Explicit wrist IK offsets and IK pivots remain usable on the open arm.
+    # Restrict their correction to that arm: do not let the shared torso solve
+    # move the still-held wrist or the object's reference path.
+    detached = _pose(posed, frame, anchors, corrections)
+    goals = contact_lock.targets(frame,anchors,profile,detached)
+    pivot_layers.body_goals(detached,frame,anchors,profile,goals,list(pivot_layers.samples(profile,frame)))
+    for hand in starts:
+        if hand not in goals:
+            continue
+        for r,q in solve(detached,anchors,{hand:goals[hand]},frame).items():
+            if r in _arm_channels(hand):
+                corrections[r] = _mul(corrections[r],q) if r in corrections else q
+    for hand in resumed:
+        _match_arm_pose(posed,closed,corrections,hand,frame,anchors,1.)
+    for hand,edge in starts.items():
+        end = contact_lock.release_end(config,hand,frame)
+        if end is not None and end < anchors['frames'] and end <= prop.get('drop_frame',end):
+            if weights[end,contact_lock.HANDS.index(hand)] > .01:
+                _grip_approach(posed,closed,corrections,hand,frame,edge,end,anchors,profile)
+    anchors['_prop_control'] = prop, frame, rigid
+    return corrections
+
+
+def _corrections(posed, frame, anchors, profile, diagnostics=None, *, source_pose=None, hold_grip=False):
+    from .full_body_ik import solve
+    if profile.get('prop') and not hold_grip:
+        release = _two_hand_release(posed,source_pose,frame,anchors,profile,diagnostics)
+        if release is not None:
+            return release
     before = {}
     if profile.get('prop'):
         from .prop_motion import stance
@@ -231,7 +465,8 @@ def _corrections(posed, frame, anchors, profile, diagnostics=None):
     if profile.get('prop'):
         from .prop_motion import constrain
         fingers = constrain(posed, frame, anchors, profile, goals,
-                            pivot_edits=[e for e in pivot_edits if e[0]['target']=='Prop'])
+                            pivot_edits=[e for e in pivot_edits if e[0]['target']=='Prop'], source_pose=source_pose,
+                            respect_manual=not hold_grip)
     extra = solve(posed, anchors, goals, frame) if goals else {}
     if goals and not profile.get('prop') and anchors.get('_contacts', {}).get('surface') is not None:
         from .grip_opening import changes
@@ -277,7 +512,7 @@ def preview_frame(matrices, frame, anchors, profile, diagnostics=None):
                  if not contact_lock.grip_fingers(r, frame, anchors, profile['contacts'])}
     posed = _pose(matrices, frame, anchors, edits)
     if contact_lock.active(profile):
-        extra = _corrections(posed, frame, anchors, profile, diagnostics)
+        extra = _corrections(posed, frame, anchors, profile, diagnostics, source_pose=matrices)
         if extra:
             posed = _pose(posed, frame, anchors, extra)
     if profile.get('prop',{}).get('joint_sockets'):
@@ -299,7 +534,7 @@ def _resolved(matrices, frames, anchors, profile):
                     track[j] = [1.,0.,0.,0.]
         current = {name: track[j] for name, track in fk}
         posed = _pose(matrices[frame], frame, anchors, current)
-        corrections = _corrections(posed, frame, anchors, profile)
+        corrections = _corrections(posed, frame, anchors, profile, source_pose=matrices[frame])
         if profile.get('prop') and '_prop_output' in anchors:
             from .prop_motion import transform
             if profile['prop'].get('joint_sockets'):

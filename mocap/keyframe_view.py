@@ -54,6 +54,8 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
     dragFinished = Signal()
     dragCancelled = Signal()
     pivotPicked = Signal(object)
+    contactClicked = Signal(str)
+    CONTACT_OFFSET = (-16., -13.)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -90,6 +92,8 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             'W — тяните за центр в плоскости экрана. СКМ — по выбранной оси или плоскости. Shift — точнее.\n'
             'Esc отменяет перетаскивание. G повторяет правку. Пробел — пуск или пауза.'))
         self.locked = frozenset()
+        self.released = self.passive_locks = frozenset()
+        self.contact_press = self.contact_hover = None
         self.frame = 0
         self.role = self.hover = self.active = self.last = None
         self.skeleton = True
@@ -195,11 +199,23 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             self.handle_locked = bool(enabled)
             self.update()
 
-    def set_locked(self, roles):
-        roles = frozenset(roles)
-        if self.locked != roles:
-            self.locked = roles
+    def set_locked(self, roles, released=(), passive=()):
+        state = tuple(map(frozenset, (roles, released, passive)))
+        if state != (self.locked, self.released, self.passive_locks):
+            self.locked, self.released, self.passive_locks = state
             self.update()
+
+    def _contact_badge_hit(self, cursor):
+        roles = (self.locked | self.released) - self.passive_locks
+        if not roles or self.pose is None:
+            return None
+        hits = []
+        for role, point in self._controls().items():
+            if role in roles:
+                dx, dy = cursor - (point + self.CONTACT_OFFSET)
+                if -7 <= dx <= 7 and -8 <= dy <= 7:
+                    hits.append((dx*dx + dy*dy, role))
+        return min(hits)[1] if hits else None
 
     def set_editable(self, enabled):
         if self.editable != enabled:
@@ -457,7 +473,7 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
                 _lines(painter, segment, '#4ff2e1' if active else '#c78ad5fa', 2.5 if active else 1.4)
         for role, pt in pts.items():
             selected = role == self.role
-            if not self.skeleton and not selected and role != focus and role not in self.locked and self.mesh is not None:
+            if not self.skeleton and not selected and role != focus and role not in self.locked and role not in self.released and self.mesh is not None:
                 continue
             radius = 5 if selected or role == focus else 2 if role[-1:].isdigit() and 'Hand' in role else 3.2
             if selected or role == focus:
@@ -472,12 +488,17 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
                 painter.setBrush(Qt.NoBrush)
                 painter.setPen(QPen(QColor('#ffd780'), 1.7))
                 painter.drawEllipse(QPointF(*pt), 8., 8.)
-                x, y = pt + np.array([-16., -13.])
+            if role in self.locked or role in self.released:
+                x, y = pt + self.CONTACT_OFFSET
+                closed = role in self.locked
+                ink = QColor('#8b94a1' if role == self.contact_hover else '#ffd780' if closed else '#a6bed1')
+                shackle = QRectF(x-3 if closed else x-1, y-6, 6, 8)
+                sweep = 180 if closed else 120
                 painter.setPen(QPen(QColor('#132842'), 4.5))
-                painter.drawArc(QRectF(x-3, y-6, 6, 8), 0, 180*16)
-                painter.setPen(QPen(QColor('#ffd780'), 2.))
-                painter.drawArc(QRectF(x-3, y-6, 6, 8), 0, 180*16)
-                painter.setBrush(QColor('#ffd780'))
+                painter.drawArc(shackle, 0, sweep*16)
+                painter.setPen(QPen(ink, 2.))
+                painter.drawArc(shackle, 0, sweep*16)
+                painter.setBrush(ink)
                 painter.setPen(QPen(QColor('#132842'), 1.2))
                 painter.drawRoundedRect(QRectF(x-5, y-3, 10, 8), 2., 2.)
         handles = self._handles()
@@ -629,13 +650,13 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             self.loader.close()
             self.loader.deleteLater()
             self.loader = None
-        self.mesh = self.pose = self.active = self.last = self.hover = None
+        self.mesh = self.pose = self.active = self.last = self.hover = self.contact_press = None
         self.navigation = self.frozen = self.axis = self.click_role = None
         self.started = False
         self.grip = None
         self.prop = self.placed = None
         self.handle_locked = False
-        self.locked = frozenset()
+        self.locked = self.released = self.passive_locks = frozenset()
 
     def closeEvent(self, event):
         self.cleanup()
@@ -691,6 +712,13 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             self.button=None
             self.update()
             return
+        if button == Qt.LeftButton and not event.modifiers() & (Qt.AltModifier | Qt.ShiftModifier):
+            role = self._contact_badge_hit(point)
+            if role:
+                self.manipulatorPressed.emit()
+                self.contact_press = role, point
+                event.accept()
+                return
         hit = None
         if event.modifiers() & Qt.AltModifier:
             self.navigation = {Qt.LeftButton:'orbit', Qt.MiddleButton:'pan', Qt.RightButton:'dolly'}.get(button)
@@ -734,10 +762,11 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             if self.picking_pivot:
                 self.setCursor(Qt.CrossCursor)
                 return
-            hit = self._hit(cursor)
-            hover = hit[0] if isinstance(hit, tuple) else hit
-            if self.hover != hover:
-                self.hover = hover
+            badge = self._contact_badge_hit(cursor)
+            hit = None if badge else self._hit(cursor)
+            hover = badge or (hit[0] if isinstance(hit, tuple) else hit)
+            if self.hover != hover or self.contact_hover != badge:
+                self.hover, self.contact_hover = hover, badge
                 self.setCursor(Qt.PointingHandCursor if hover is not None else Qt.ArrowCursor)
                 self.update()
             return
@@ -796,6 +825,14 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
         return self._end_drag(True)
 
     def mouseReleaseEvent(self, event):
+        if self.contact_press is not None and event.button() == Qt.LeftButton:
+            role, start = self.contact_press
+            self.contact_press = None
+            point = _point(event)
+            if np.linalg.norm(point-start) < 6 and self._contact_badge_hit(point) == role:
+                self.contactClicked.emit(role)
+            event.accept()
+            return
         if self.last is not None and event.button() == self.button:
             self._end_drag(False)
 
@@ -813,7 +850,7 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
         super().keyReleaseEvent(event)
 
     def leaveEvent(self, event):
-        self.hover = None
+        self.hover = self.contact_hover = None
         self.update()
         super().leaveEvent(event)
 
@@ -832,6 +869,10 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
         event.accept()
 
     def mouseDoubleClickEvent(self, event):
+        if (event.button() == Qt.LeftButton and not event.modifiers() & (Qt.AltModifier | Qt.ShiftModifier)
+                and not self.picking_pivot and self._contact_badge_hit(_point(event))):
+            self.mousePressEvent(event)
+            return
         if not event.modifiers() & Qt.AltModifier and self.last is None:
             hit = self._joint(_point(event)) if self.pose is not None else None
             if hit:

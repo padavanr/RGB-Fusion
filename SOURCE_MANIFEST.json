@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "date": "2026-12-19",
+  "date": "2026-12-20",
   "purpose": "RGB Fusion source snapshot. The standalone Windows archive includes the runtime files, models and character assets.",
-  "version": "5.1.1",
+  "version": "5.1.2",
   "files": [
     {
       "path": ".gitattributes",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 10428,
-      "sha256": "37e8c365e8273a63abde30cbbab70be504fe1b79d76705003cf2af9156ed8522"
+      "bytes": 11096,
+      "sha256": "87fa8f97e6e0c7ab9970f487dd3f4947e9cd5e0d439c223d94bb54129b1ea241"
     },
     {
       "path": "RGBMoCap.cmd",
@@ -303,6 +303,11 @@
       "path": "docs/RELEASE_5_1_1.md",
       "bytes": 1209,
       "sha256": "e043c9460e8027628093bd97c4a6bae851ef19ee8d4a23ce0f0ff80a745a8c13"
+    },
+    {
+      "path": "docs/RELEASE_5_1_2.md",
+      "bytes": 866,
+      "sha256": "909c6c492eb3fe69ce30a3a0427ab4c438535eaeaec41182887b00d5eff6ff69"
     },
     {
       "path": "docs/TESTS.md",
@@ -1482,7 +1487,7 @@
     {
       "path": "mocap/__init__.py",
       "bytes": 80,
-      "sha256": "e9d6601855365f4a81251fb4d2becf1a0271ce39633872d25965cc8fea6c96fd"
+      "sha256": "233d52e75f36a2c503c2b6f39567ae0896ed3444f703c80ec48a2b9a02b1c4ee"
     },
     {
       "path": "mocap/anatomical_ik.py",
@@ -2082,7 +2087,7 @@
     {
       "path": "mocap/fusion_updates.py",
       "bytes": 16618,
-      "sha256": "a6133450ee4ede09f3aff68fc5727a5cfcfff7151d36e5a8208f9daadc7221d7"
+      "sha256": "94df3137dc2f2a209451c8b20fb88ea93cf2053287de742199f0a47152284d60"
     },
     {
       "path": "mocap/fusion_worker.py",
@@ -2221,8 +2226,8 @@
     },
     {
       "path": "mocap/keyframe_editor.py",
-      "bytes": 72646,
-      "sha256": "abafeed201edfe9fd9b4e9e566fd6b0c3a5a0fc2d4dd48cdadbf110256d1a356"
+      "bytes": 75270,
+      "sha256": "ec35e451d2d64a505a91c44b08ecfccdb71f20b5103eaa524d542017adc09acc"
     },
     {
       "path": "mocap/keyframe_locomotion.py",
@@ -2231,8 +2236,8 @@
     },
     {
       "path": "mocap/keyframe_motion.py",
-      "bytes": 7474,
-      "sha256": "1b7f432e7aff676f403eafe33f244eca0d8fffc611baad55026d8a5b8312cbc5"
+      "bytes": 7704,
+      "sha256": "9c5ceed6099068a618b7813d63d24950024c70f2ca47d4cc9d970c315fd0dbb8"
     },
     {
       "path": "mocap/keyframe_pivot.py",
@@ -2246,8 +2251,8 @@
     },
     {
       "path": "mocap/keyframe_timeline.py",
-      "bytes": 9138,
-      "sha256": "5a4f73deb2c9cfc08e1f3e6c62a49384952f54e0cdd216251c603f05f3a90011"
+      "bytes": 10880,
+      "sha256": "a1bc6748b86d91ca824d4b77a5698c1fcc6fee91a914cb1baf4323c9a267ad2f"
     },
     {
       "path": "mocap/keyframe_ui.py",
@@ -2256,8 +2261,8 @@
     },
     {
       "path": "mocap/keyframe_view.py",
-      "bytes": 38063,
-      "sha256": "b5b2693218e89b2845891fa6552a77f916592983fb6f0ebe9fc082d0b7ef07de"
+      "bytes": 40346,
+      "sha256": "a242b4cf0f09366fcadf202e649edb43cf84015320e3745f0cdbbcdd6c141c65"
     },
     {
       "path": "mocap/language.py",
@@ -2791,8 +2796,8 @@
     },
     {
       "path": "mocap/retarget/animation_layers.py",
-      "bytes": 23291,
-      "sha256": "54fd85a1c9e0b9a678ab1fe7cdda3c8316e385d1331d1bd63e6c0fb5037bb17d"
+      "bytes": 34276,
+      "sha256": "068fff6667ab2627afff77f35afe72e73d6b52d7f48243720cf955756dc9ff06"
     },
     {
       "path": "mocap/retarget/blade_grip.py",
@@ -2866,8 +2871,8 @@
     },
     {
       "path": "mocap/retarget/contact_lock.py",
-      "bytes": 19845,
-      "sha256": "8ed10160db311a0b6c6a24fe3802ed63f5ba3c628c3edad3bacc680b3962459b"
+      "bytes": 22356,
+      "sha256": "fabc1955a49a0588232f07a587ece56d0aeb87cb9c770b1652f130ff09fe5736"
     },
     {
       "path": "mocap/retarget/custom_face.py",
@@ -3046,8 +3051,8 @@
     },
     {
       "path": "mocap/retarget/pivot_layers.py",
-      "bytes": 7051,
-      "sha256": "27b662a88d0e4c6853ab0b4625040a77ed33092f848997a4c0de33c9157aaa35"
+      "bytes": 7138,
+      "sha256": "f5efa7558171a182d442ca99d9fff5fe001b82edb27bc15c17fd1c1bed69b9a6"
     },
     {
       "path": "mocap/retarget/pmx_face.py",
@@ -3101,8 +3106,8 @@
     },
     {
       "path": "mocap/retarget/prop_motion.py",
-      "bytes": 40382,
-      "sha256": "59b2615f2d93d604d10c010edd6ed45abef650c69f25256df924d59d81647e1b"
+      "bytes": 41828,
+      "sha256": "03f77e0e2dfc1af1b3e0392278f1c6088f1f6e8dc3334f76af7e4b91f392c4f9"
     },
     {
       "path": "mocap/retarget/prop_observation.py",
@@ -3567,7 +3572,7 @@
     {
       "path": "pyproject.toml",
       "bytes": 337,
-      "sha256": "596ed356939a42510cb2c826c7ce25f2bae2f82055158cbb63f424962735dfb7"
+      "sha256": "e1220d6c7f579f0fd522e3b5d23b3ddeaf855a552a8ee12b8fbe421dc4b4347a"
     },
     {
       "path": "requirements-build.txt",
@@ -3841,8 +3846,8 @@
     },
     {
       "path": "tests/test_fusion_keyframe_editor.py",
-      "bytes": 37654,
-      "sha256": "bbdbfea3567e48832fdda10f2169c06723cbb6e0dc4775869c71e2cbcfafa5c9"
+      "bytes": 42095,
+      "sha256": "594abe0b4ac2c939d9ab50e8138e6cfcdd4303fab10a2cce38e1a1e4ad1740d3"
     },
     {
       "path": "tests/test_fusion_keyframe_entry.py",
@@ -3851,8 +3856,8 @@
     },
     {
       "path": "tests/test_fusion_keyframe_motion.py",
-      "bytes": 5263,
-      "sha256": "b58733f51cc8b5e7642a186a85ee618be29c8af875c13c835c1d9f47b70d9338"
+      "bytes": 6331,
+      "sha256": "950bbd6a0beab36be701f81bdcb212598120332f97b1d81c7b73b02b56129a75"
     },
     {
       "path": "tests/test_fusion_keyframe_view.py",
@@ -4146,8 +4151,8 @@
     },
     {
       "path": "tests/test_prop_release_candidate.py",
-      "bytes": 3744,
-      "sha256": "72b7a392d2994a7393f7b105aceeaa3069ceac777541b11f952db18a1f65f9c9"
+      "bytes": 12909,
+      "sha256": "d2cfdc2c180650046b356159bd11fbb5ed2257df5fc2856eb30b76bcb1aa3e8c"
     },
     {
       "path": "tests/test_prop_reload.py",
@@ -14947,7 +14952,7 @@
     {
       "path": "tools/package_public_beta.py",
       "bytes": 5977,
-      "sha256": "00e2de92b2d294ac914fa4805fde45fe43281d1c5d33343caeb1a5d9561307d3"
+      "sha256": "70e1dcdf5dbdd502d6f195049d30ddd349d82bc7b2388e8c2114b54c9ef0c90b"
     },
     {
       "path": "tools/package_unreal_plugin.py",

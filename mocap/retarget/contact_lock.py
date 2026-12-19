@@ -25,6 +25,18 @@ def validate(config, frames):
             or not 0 < config['fps'] <= 1000 or type(config.get('feet')) is not bool
             or type(config.get('grip')) is not bool or not isinstance(config.get('edits'), dict)):
         raise ValueError('Invalid contact settings.')
+    keys = config.get('keys', {})
+    if not isinstance(keys, dict):
+        raise ValueError('Invalid contact keys.')
+    for role, rows in keys.items():
+        last = -1
+        if role not in ENDS or not isinstance(rows, list):
+            raise ValueError('Invalid contact key joint.')
+        for row in rows:
+            if (not isinstance(row, list) or len(row) != 2 or type(row[0]) is not int
+                    or not last < row[0] < frames or row[1] not in ('pin', 'free', 'auto')):
+                raise ValueError('Expected ordered contact keys in the take frame range.')
+            last = row[0]
     for role, ranges in config['edits'].items():
         if role not in ENDS or not isinstance(ranges, list):
             raise ValueError('Invalid contact joint.')
@@ -61,6 +73,62 @@ def override(config, role, start, stop, mode, pose=None):
     edits[role] = sorted(result, key=lambda row: row[0])
     if not result:
         del edits[role]
+
+
+def key(config, role, frame, frames, mode, pose=None):
+    """Set a stepped contact key; materialize its range for existing solvers/readers."""
+    if role not in ENDS or not 0 <= frame < frames or mode not in ('pin', 'free', 'auto'):
+        raise ValueError('Invalid contact key.')
+    channels = config.setdefault('keys', {})
+    keys = dict(channels.get(role, ()))
+    # Honor both the next explicit key and old interval boundaries.
+    stop = min([frames, *(f for f in keys if f > frame),
+                *(f for a,b,_ in config['edits'].get(role, ()) for f in (a,b) if f > frame)])
+    override(config, role, frame, stop, mode, pose)
+    keys[frame] = mode
+    channels[role] = [[f, keys[f]] for f in sorted(keys)]
+
+
+def released_since(config, role, frame):
+    start = end = None
+    for a, b, target in (config or {}).get('edits', {}).get(role, ()):
+        if a > frame:
+            break
+        if target is not None:
+            start = end = None
+            continue
+        if end != a:
+            start = a
+        end = b
+        if a <= frame < b:
+            return start
+    return None
+
+
+def release_end(config, role, frame):
+    end = None
+    for a,b,target in (config or {}).get('edits', {}).get(role, ()):
+        if end is not None:
+            if a != end or target is not None:
+                break
+            end = b
+        elif a <= frame < b and target is None:
+            end = b
+        elif a > frame:
+            break
+    return end
+
+
+def regripped_from(config, role, frame):
+    returns = {f for f,mode in config.get('keys', {}).get(role, ()) if mode == 'auto' and f <= frame}
+    for _,b,target in reversed(config.get('edits', {}).get(role, ())):
+        if target is None and b in returns:
+            return released_since(config,role,b-1)
+    return None
+
+
+def released(config, role, frame):
+    return released_since(config, role, frame) is not None
 
 
 def active(profile):

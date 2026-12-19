@@ -99,12 +99,12 @@ def _features(layer, role, frames, positions, fps):
     return x.reshape(-1, 7)
 
 
-def _rotation_offset(base, correction):
+def _rotation_offset(base, correction, actual_base):
     from scipy.spatial.transform import Rotation
     # A separate layer multiplies on the right. Restrict extreme multi-turn
     # inputs to a small local rotation, away from the XYZ singularity.
     correction *= np.minimum(1., 70. / np.maximum(1., abs(correction).sum(1)))[:, None]
-    a = Rotation.from_euler('xyz', base, degrees=True)
+    a = Rotation.from_quat(np.roll(actual_base,-1,axis=-1))
     b = Rotation.from_euler('xyz', base + correction, degrees=True)
     return (a.inv() * b).as_euler('xyz', degrees=True)
 
@@ -115,7 +115,7 @@ def generate(layer, fps):
     Only interpolate keyed channels. The model learns the timing of a reach,
     not foot constraints or unobserved poses. The input is never edited.
     """
-    from .retarget.animation_layers import validate
+    from .retarget.animation_layers import validate, _continuous_angles, _rotational, rotation_at
     validate({'version': 1, 'layers': [layer]}, frames=float('inf'))
     if not np.isfinite(fps) or fps <= 0.:
         raise ValueError('Expected positive frame rate.')
@@ -128,7 +128,8 @@ def generate(layer, fps):
         if len(track) < 2:
             continue
         frames = np.asarray([k[0] for k in track], dtype=np.int64)
-        poses = np.asarray([k[1:] for k in track], dtype=float) * layer['weight']
+        rotational = _rotational(role)
+        poses = (_continuous_angles(track)[0] if rotational else np.asarray(track)[:,1:])*layer['weight']
         features = _features(layer, role, frames, poses, fps)
         controls = _controls(features, params).reshape(-1, 3, 9)
         rows = []
@@ -145,8 +146,10 @@ def generate(layer, fps):
             progress = _basis(t) @ controls[i].T
             base = (t*t*(3.-2.*t))[:, None]
             difference = travel * (progress - base)
-            if role != 'Root' and not role.endswith('IK'):
-                difference = _rotation_offset(poses[i] + travel * base, difference)
+            if rotational:
+                model_base = poses[i] + travel*base
+                actual_base = rotation_at(layer,role,start+samples,layer['weight'])
+                difference = _rotation_offset(model_base, difference, actual_base)
             rows.extend([start + int(k), *xyz] for k, xyz in zip(samples, difference.tolist()))
         if len(rows) >= len(track):
             rows.append([int(frames[-1]), 0., 0., 0.])

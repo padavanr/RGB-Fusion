@@ -114,6 +114,7 @@ def _shortcut_guide(owner):
         ('E', L('Rotate on local axes', 'Повернуть по локальным осям')),
         (L('LMB', 'ЛКМ'), L('Pick a joint or drag a handle', 'Выбрать кость или тянуть за ось')),
         (L('W  ·  Center square', 'W  ·  Квадрат в центре'), L('Drag in the view plane', 'Тянуть в плоскости экрана')),
+        (L('Click padlock', 'Клик по замку'), L('Release or pin the contact interval', 'Снять или вернуть фиксацию интервала')),
         (L('MMB', 'СКМ'), L('Use the last axis or plane', 'Повторить выбор оси или плоскости')),
         ('Shift', L('Fine adjustment during drag', 'Точная правка при перетаскивании')),
         ('Esc    /    G', L('Cancel drag  /  Repeat edit', 'Отменить жест  /  Повторить правку')),
@@ -307,6 +308,7 @@ class KeyframeEditor(QDialog):
         self.pin_contact = _button(locks, L('Pin / release…', 'Закрепить / отпустить…'), self.edit_contact)
         self.view = KeyframeView(self)
         self.view.selected.connect(self.select)
+        self.view.contactClicked.connect(self.toggle_contact_badge)
         self.view.manipulatorPressed.connect(self.pause)
         self.view.dragStarted.connect(self.begin_drag)
         self.view.dragCancelled.connect(self.undo_drag)
@@ -464,7 +466,7 @@ class KeyframeEditor(QDialog):
         self.paste.setEnabled(False)
         self.detail_widgets += [self.copy,self.paste,self.key_selected,self.erase]
         self.key_all = _button(controls, L('Set Key', 'Поставить ключ'), self.key_button,
-                L('Set an animation key (S)', 'Поставить ключ анимации (S)'), 'main')
+                L('Key the pose and selected contact state (S)', 'Ключ позы и выбранного замка (S)'), 'main')
         transport = _row(root)
         _label(transport, f'{self.fps:g} FPS     /     {self.n/self.fps:.2f} s', 'section')
         transport.addStretch()
@@ -531,14 +533,14 @@ class KeyframeEditor(QDialog):
 
     def key_button(self):
         if self.advanced_mode or self.standalone or self.layer.get('pivot'):
-            self.key_pose()
+            self.key_pose(with_contact=True)
             return
         current=self.layer['keys']
         edited={r:layers.value(self.layer,r,self.frame) for r in current if current[r]}
         if edited:
-            self.key_pose(edited)
+            self.key_pose(edited, with_contact=True)
         else:
-            self.key_joint()
+            self.key_joint(with_contact=True)
 
     def show_shortcuts(self):
         self.pause()
@@ -730,8 +732,13 @@ class KeyframeEditor(QDialog):
             weights = timing(self.anchors,prop,self.fps)
             plan = dict(plan)
             for j,h in enumerate(contact_lock.HANDS):
-                plan[h] = (None,None,weights[:,j])
+                grip = weights[:,j].copy()
+                for a,b,target in self.locks['edits'].get(h, ()):
+                    if target is None:
+                        grip[a:b] = 0.
+                plan[h] = (None,None,grip)
         self.timeline.contacts(plan)
+        self.timeline.set_contact_keys(self.locks.get('keys', {}))
 
     def sync(self):
         self.invalidate_pivots()
@@ -790,11 +797,45 @@ class KeyframeEditor(QDialog):
         if choice:
             self.set_contact(*choice)
 
+    def toggle_contact_badge(self, role):
+        if role not in contact_lock.ENDS:
+            return
+        if role in self.view.released:
+            mode = 'auto' if self.profile.get('prop') and role in contact_lock.HANDS else 'pin'
+        elif role in self.view.locked:
+            mode = 'free'
+        else:
+            return
+        self.record()
+        self.put_contact_key(role, mode)
+        self.role = role
+        self.contacts_changed()
+
+    def put_contact_key(self, role, mode):
+        index = self.anchors['roles'][role]
+        pose = self.view.pose[index] @ self.anchors['bind'][index] if mode == 'pin' else None
+        contact_lock.key(self.locks, role, self.frame, self.n, mode, pose)
+
+    def selected_contact_state(self):
+        role = self.layer.get('pivot', {}).get('target', self.role)
+        if role in self.view.released:
+            return role, 'free'
+        if role in self.view.locked:
+            manual = any(a <= self.frame < b and target is not None
+                         for a,b,target in self.locks['edits'].get(role, ()))
+            return role, 'pin' if manual else 'auto'
+        return None
+
     def set_contact(self, role, start, stop, mode):
         index = self.anchors['roles'][role]
         pose = self.view.pose[index] @ self.anchors['bind'][index]
         self.record()
         contact_lock.override(self.locks, role, start, stop, mode, pose)
+        keys = self.locks.get('keys', {})
+        if role in keys:
+            keys[role] = [[f,s] for f,s in keys[role] if not start <= f < stop]
+            if not keys[role]:
+                keys.pop(role)
         self.role = role
         self.contacts_changed()
 
@@ -850,9 +891,11 @@ class KeyframeEditor(QDialog):
         pose = layers.preview_frame(self.frames[frame], frame, self.anchors, self.profile, goals)
         tracks = self.timeline.contact_plan
         active = {r for r,t in tracks.items() if t[2][frame] > 0.}
-        self.view.set_locked(active)
-        self.view.set_handle_lock(self.locks['grip'])
         prop = self.profile.get('prop')
+        released = {role for role in self.locks['edits']
+                    if contact_lock.released(self.locks, role, frame)}
+        self.view.set_locked(active, released)
+        self.view.set_handle_lock(self.locks['grip'])
         self.view.prop = (self.anchors,prop) if prop else None
         track = tracks.get(self.role)
         self.protected = self.role in active and (self.role in contact_lock.HANDS or self.channel not in contact_lock.IK
@@ -1028,7 +1071,8 @@ class KeyframeEditor(QDialog):
         self.show_frame(max(0, min(self.n-1, frame)))
 
     def skip(self, direction):
-        keys = sorted(self.timeline.keys[0] | self.timeline.weight_keys, reverse=direction < 0)
+        contacts = {f for rows in self.timeline.contact_keys.values() for f in rows}
+        keys = sorted(self.timeline.keys[0] | self.timeline.weight_keys | contacts, reverse=direction < 0)
         if keys:
             self.seek(next((k for k in keys if (k-self.frame)*direction > 0), keys[0]))
 
@@ -1264,7 +1308,10 @@ class KeyframeEditor(QDialog):
         self.put(channel, layers.value(self.layer, channel, self.frame))
         self.edited()
 
-    def key_joint(self):
+    def key_joint(self, *, with_contact=False):
+        if with_contact:
+            return self.key_pose({self.channel: layers.value(self.layer, self.channel, self.frame)},
+                                 with_contact=True)
         if self.layer.get('pivot') and self.protected:
             return
         self.record()
@@ -1301,19 +1348,24 @@ class KeyframeEditor(QDialog):
         if self.clipboard:
             self.key_pose(self.clipboard)
 
-    def key_pose(self, data=None):
+    def key_pose(self, data=None, *, with_contact=False):
         pivot=self.layer.get('pivot')
-        if pivot and self.protected:
-            return
-        entries={r:xyz for r,xyz in (data or self.pose()).items()
-                 if (r in pivot_layers.CHANNELS)==bool(pivot)}
-        if not entries:
+        state = self.selected_contact_state() if with_contact else None
+        entries = {} if pivot and self.protected and not state else {
+            r: xyz for r,xyz in (data or self.pose()).items()
+            if (r in pivot_layers.CHANNELS)==bool(pivot)}
+        if not entries and not state:
             return
         self.record()
+        if state:
+            self.put_contact_key(*state)
         for role, xyz in entries.items():
             self.put(role, xyz)
-        self.edited()
-        if pivot:
+        if entries:
+            self.edited()
+        if state:
+            self.contacts_changed()
+        if pivot or not entries:
             return
         if self.auto_transition.isChecked() and len(self.profile['layers']) == 1:
             # Do not treat a drag or isolated joint key as a second pose.

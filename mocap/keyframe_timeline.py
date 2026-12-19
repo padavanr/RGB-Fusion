@@ -26,6 +26,7 @@ class Timeline(QWidget):
         self.keys = (set(), set())
         self.weight_keys = set()
         self.bands = []
+        self.contact_keys = {}
         self.contact_plan = None
         self.audit = self._bars = None
         self._resize_rows()
@@ -61,6 +62,11 @@ class Timeline(QWidget):
         self._resize_rows()
         self.update()
 
+    def set_contact_keys(self, keys):
+        self.contact_keys = {role: dict(rows) for role, rows in keys.items() if rows}
+        self._resize_rows()
+        self.update()
+
     def _weight_y(self):
         return 113 if self.audit is not None else 108
 
@@ -68,7 +74,7 @@ class Timeline(QWidget):
         return self._weight_y()+17 if self.weight_keys else 98
 
     def _resize_rows(self):
-        self.setFixedHeight(self._bands_y()+(45 if self.bands else 0))
+        self.setFixedHeight(self._bands_y()+(45 if self.bands or self.contact_keys else 0))
 
     def scale(self):
         return max(1, self.width()-self.left-24)/max(1, self.total-1)
@@ -106,6 +112,19 @@ class Timeline(QWidget):
             if abs(self.x(hit)-point.x()) <= 7:
                 return hit, lane
 
+    def _contact_row(self, point):
+        row = int((point.y()-self._bands_y())//11)
+        return ENDS[row] if 0 <= row < len(ENDS) else None
+
+    def _contact_marker(self, point):
+        role = self._contact_row(point)
+        keys = self.contact_keys.get(role, {})
+        if keys:
+            frame = min(keys, key=lambda f: abs(self.x(f)-point.x()))
+            if abs(self.x(frame)-point.x()) <= 6:
+                return role, frame, keys[frame]
+        return None
+
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
             peak = self._peak(e.position())
@@ -113,8 +132,14 @@ class Timeline(QWidget):
                 self.drag = None
                 self.auditPeak.emit(peak['frame'], peak['role'])
                 return
-            if self.bands and e.position().y() >= self._bands_y():
-                self.contact.emit(ENDS[min(3, int((e.position().y()-self._bands_y())//11))])
+            row = self._contact_row(e.position())
+            if (self.bands or self.contact_keys) and row:
+                self.contact.emit(row)
+                marker = self._contact_marker(e.position())
+                if marker:
+                    self.drag = None
+                    self.seek.emit(marker[1])
+                    return
             self.drag = self.hit(e.position())
             self.seek.emit(self.drag[0] if self.drag else self.index(e.position().x()))
 
@@ -123,6 +148,11 @@ class Timeline(QWidget):
             self.seek.emit(self.index(e.position().x()))
         else:
             self.setCursor(Qt.SizeHorCursor if self.hit(e.position()) else Qt.PointingHandCursor)
+            marker = self._contact_marker(e.position())
+            if marker:
+                _, frame, state = marker
+                label = L('Released','Свободно') if state == 'free' else L('Locked','Закреплено')
+                QToolTip.showText(e.globalPosition().toPoint(), f'{label} · {frame+1}', self)
             peak = self._peak(e.position())
             if peak:
                 from .motion_audit_ui import describe
@@ -192,7 +222,7 @@ class Timeline(QWidget):
                 h = min(17., max(2., risk*10))
                 color = '#ff696c' if risk>1.5 else '#ffba59' if risk>1. else '#38828c'
                 p.fillRect(QRectF(x-width*.5,96.-h,width,h),QColor(color))
-        if self.bands:
+        if self.bands or self.contact_keys:
             p.setPen(QColor('#a1b5d1'))
             p.drawText(16, self._bands_y()+15, L('Feet  L / R', 'Стопы  Л / П'))
             p.drawText(16, self._bands_y()+37, L('Hands  L / R', 'Кисти  Л / П'))
@@ -201,6 +231,14 @@ class Timeline(QWidget):
                 left = self.x(a) - min(4., scale*.5)
                 end = self.x(b-1) + min(4., scale*.5)
                 p.fillRect(QRectF(left, self._bands_y()+2+i*11, max(1., end-left), 7), QColor(color))
+            for i,role in enumerate(ENDS):
+                y = self._bands_y() + 5.5 + i*11
+                for frame, state in self.contact_keys.get(role, {}).items():
+                    x = self.x(frame)
+                    p.setPen(QPen(QColor('#d2dfef'), 1.))
+                    p.setBrush(QColor('#465568' if state == 'free' else '#f7be66'))
+                    p.drawPolygon(QPolygonF([QPointF(x+dx,y+dy)
+                                             for dx,dy in ((0,-4),(4,0),(0,4),(-4,0))]))
         x = self.x(self.frame)
         p.setPen(QPen(QColor('#6fb6ff'), 1.5))
         p.drawLine(QPointF(x, 21), QPointF(x, self.height()))

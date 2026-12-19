@@ -546,7 +546,8 @@ def _staff_axis(prop, palms, basis, center, weight):
     return turn @ basis,center+gain*(middle-center)
 
 
-def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits=()):
+def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits=(), source_pose=None,
+              respect_manual=True):
     prop = profile['prop']
     if not probe:
         anchors.pop('_pivot_limit',None)
@@ -565,8 +566,26 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits
     roles,bind = anchors['roles'],anchors['bind']
     fps = profile.get('contacts',{}).get('fps',30.)
     row = timing(anchors,prop,fps)[frame]
-    weights = row[:2]
+    weights = row[:2].copy()
     lead = int(row[2])
+    from .contact_lock import released
+    free = {h for h in HANDS if respect_manual and not probe and
+            released(profile.get('contacts'), h, frame)}
+    free_goals = {h: goals[h] for h in free if h in goals}
+    control = None
+    if HANDS[lead] in free and source_pose is not None:
+        # Keep the captured prop path independent of edits to its released
+        # lead hand. Re-evaluate the ordinary grip on the unedited take.
+        from .animation_layers import _pose
+        from .full_body_ik import solve
+        baseline_goals = {}
+        baseline = constrain(source_pose, frame, anchors, profile, baseline_goals, respect_manual=False)
+        if baseline_goals:
+            baseline.update(solve(source_pose, anchors, baseline_goals, frame))
+        control = transform(_pose(source_pose, frame, anchors, baseline), frame, anchors, prop)
+    for j,h in enumerate(HANDS):
+        if h in free:
+            weights[j] = 0.
     source = _basic_hands(anchors,prop,lead)
     hands = source if probe else _hands(anchors,prop,lead)
     world = posed[:len(bind)] @ bind
@@ -745,6 +764,8 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits
     if 'settle' in prop and 'folder' in anchors:
         from .prop_drop import seated
         basis,center,settling = seated(anchors,profile,frame,fps,basis,center)
+    if control is not None:
+        basis, center = control[:3,:3].copy(), control[:3,3].copy()
     pivot_edit=False
     if pivot_edits:
         from .pivot_layers import prop_allowed, rigid_goals
@@ -756,12 +777,12 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits
             anchors['_pivot_limit']=amount
             pivot_edit=amount>1.e-6 and (np.any(np.abs(center-center0)>1.e-12) or
                                         np.any(np.abs(basis-basis0)>1.e-12))
-    if separate or carry or settling or pivot_edit:
+    if separate or carry or settling or pivot_edit or control is not None:
         targets = targets_for(hands,False)
     # Ejecting a magazine alone neither occupies a hand nor changes
     # the usual grip control when the arms approach their reach limits.
     replacing = 'pickup' in prop.get('reload',{})
-    if separate or carry or replacing or settling or pivot_edit or 'joint_sockets' in prop:
+    if separate or carry or replacing or settling or pivot_edit or control is not None or 'joint_sockets' in prop:
         # Keep the rigid control fixed even if the arm hits its IK limit.
         # Save only the current sample, never integrate from a previous pose.
         rigid = np.eye(4)
@@ -772,6 +793,8 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits
             anchors['_magazine_current'] = prop,frame,new_transform(posed,frame,anchors,prop,rigid)
     fingers = {}
     for j,h in enumerate(HANDS):
+        if h in free:
+            continue
         w = weights[j]
         delta,orientation = targets[j]
         rest = None
@@ -839,6 +862,12 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits
     if replacing:
         from .magazine_hand import constrain as magazine_hand
         magazine_hand(posed,frame,anchors,profile,goals,fingers,basis,center,lead)
+        for h in free:
+            if h in free_goals:
+                goals[h] = free_goals[h]
+            else:
+                goals.pop(h, None)
+        fingers = {r: v for r,v in fingers.items() if not r.startswith(tuple(free))} if free else fingers
     return fingers
 
 

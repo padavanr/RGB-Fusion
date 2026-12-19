@@ -60,6 +60,24 @@ class KeyframeMotionTest(unittest.TestCase):
                 np.testing.assert_allclose(matrix, Rotation.from_euler(
                     'xyz', expected, degrees=True).as_matrix(), atol=1e-12)
 
+    def test_ordinary_and_neural_rotation_do_not_flip_at_the_euler_seam(self):
+        track = [[0,0.,0.,179.], [12,0.,0.,-179.]]
+        layer = source(RightHand=track)
+        for weight in (1.,.5):
+            layer['weight'] = weight
+            delta = motion.generate(layer,30.)
+            for stack in ([layer], [layer,delta]):
+                qs = layers._deltas(dict(layers=stack),np.arange(13))['RightHand']
+                rot = Rotation.from_quat(np.roll(qs,-1,axis=-1))
+                steps = (rot[:-1].inv()*rot[1:]).magnitude()
+                self.assertLess(float(np.degrees(steps.sum())),2.1*weight)
+                for f in (0,5,12):
+                    np.testing.assert_allclose(qs[f],layers._deltas(dict(layers=stack),f)['RightHand'],atol=1.e-12)
+        explicit=source(RightHand=[[0,0.,0.,0.],[12,0.,0.,360.]])
+        q=layers._deltas(dict(layers=[explicit]),np.arange(13))['RightHand']
+        rot=Rotation.from_quat(np.roll(q,-1,axis=-1))
+        self.assertAlmostEqual(float(np.degrees((rot[:-1].inv()*rot[1:]).magnitude().sum())),360.)
+
     def test_distal_lag_duration_and_parent_conditioning(self):
         track = [[0, 0., 0., 0.], [16, 90., 0., 0.]]
         poses = source(LeftShoulder=track, LeftArm=track, LeftForeArm=track,

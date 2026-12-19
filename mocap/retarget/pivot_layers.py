@@ -38,8 +38,7 @@ def active_layer(layer):
 
 
 def samples(profile, frame):
-    from .animation_layers import value
-    from .prop_motion import _rotation
+    from .animation_layers import value, rotation_at, _qmatrix
     for layer in weighted_layers(profile):
         if not layer.get('pivot') or layer['mute']:
             continue
@@ -47,9 +46,9 @@ def samples(profile, frame):
         if not mix:
             continue
         move=np.asarray(value(layer,MOVE,frame))*mix*.01
-        angles=np.asarray(value(layer,TURN,frame))*mix
-        if np.any(move) or np.any(angles):
-            yield layer['pivot'], move, _rotation(angles)
+        turn = rotation_at(layer,TURN,frame,mix)
+        if np.any(move) or np.any(turn[1:]):
+            yield layer['pivot'], move, _qmatrix(turn)
 
 
 def transform(origin, basis, local_cm, move, turn):
@@ -62,8 +61,10 @@ def protected_hands(anchors, profile, frame):
     prop=profile.get('prop')
     if prop and frame<=prop.get('drop_frame',frame):
         from .prop_motion import timing
+        from .contact_lock import released
         weights=timing(anchors,prop,profile.get('contacts',{}).get('fps',30.))[frame]
-        return {r for r,w in zip(EFFECTORS[:2],weights[:2]) if w>0.001}
+        return {r for r,w in zip(EFFECTORS[:2],weights[:2]) if w>0.001
+                and not released(profile.get('contacts'),r,frame)}
     return set()
 
 
@@ -181,3 +182,4 @@ def world_point(spec, pose, anchors, prop, frame):
         i=anchors['roles'][role]
         mat=pose[i] @ anchors['bind'][i]
     return mat[:3,3]+_basis(mat[:3,:3]) @ (np.asarray(spec['offset_cm'])*.01)
+

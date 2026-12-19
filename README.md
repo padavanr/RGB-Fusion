@@ -1,14 +1,22 @@
 # <img src="assets/rgbmocap-icon.png" width="46" alt=""> RGB Fusion
 
-**[Download RGB Fusion 5.1.1 for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.1/RGB.Fusion.Update.exe)** · 721 KiB · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.1) · [Русский](docs/FUSION_RU.md)
+**[Download RGB Fusion 5.1.2 for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.2/RGB.Fusion.Update.exe)** · 727 KiB · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.2) · [Русский](docs/FUSION_RU.md)
 
-[What’s new](#whats-new-in-511) · [First take](#first-take) · [Props in motion](#props-in-motion) · [Motion samples](#motion-samples) · [Characters](docs/FUSION_EN.md#characters) · [Test results](docs/TESTS.md) · [Author and support](#author-and-support)
+[What’s new](#whats-new-in-512) · [First take](#first-take) · [Props in motion](#props-in-motion) · [Motion samples](#motion-samples) · [Characters](docs/FUSION_EN.md#characters) · [Test results](docs/TESTS.md) · [Author and support](#author-and-support)
 
 Turn a video into an animated character. Pick your rig, run the capture and review the motion on a floor grid. If the performer is holding something, load your own model and check how it sits in their hands. Export the character and the prop together as one FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
 [![Fingers close around a sword grip and a rifle handguard in RGB Fusion](docs/media/grip.webp)](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
 
 [Watch the full grip demo in English · 24 s · 1080p](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4) · [Download MP4](https://raw.githubusercontent.com/padavanr/RGB-Fusion/715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
+
+## What's new in 5.1.2
+
+- **Contact keys** — Click a wrist or foot lock to record its state from that frame. Press **S** to key the pose and the selected contact state. The contact lanes show locked and released keys separately.
+- **Two-handed props** — Release either hand without shifting the other hand or the prop. The free arm starts from its held pose, the fingers ease back to the source motion, and the wrist eases into a keyed regrip.
+- **Keyframe interpolation** — Rotations take the short path across ±180°. Deliberate full turns stay intact. These fixes work without enabling Neural Transition.
+
+[Full 5.1.2 notes](docs/RELEASE_5_1_2.md)
 
 ## What's new in 5.1.1
 
@@ -22,11 +30,11 @@ Turn a video into an animated character. Pick your rig, run the capture and revi
 
 ## First take
 
-**Already on 5.1.0?** Open **Help → RGB Fusion updates → Check for updates**. Install the patch and restart Fusion. Your models, projects and settings stay in place.
+**Already on 5.1.0 or 5.1.1?** Open **Help → RGB Fusion updates → Check for updates**. Install the patch and restart Fusion. Your models, projects and settings stay in place.
 
-**Still on 5.0.0?** Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.1/RGB.Fusion.Update.exe) and drop the folder containing `RGB Fusion.exe` and `App` into the window. Click **Install 5.1.1**. No archive download is needed.
+**Still on 5.0.0?** Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.2/RGB.Fusion.Update.exe) and drop the folder containing `RGB Fusion.exe` and `App` into the window. Click **Install 5.1.2**. No archive download is needed.
 
-**Installing for the first time?** In the same window, choose the [base ZIP](docs/PUBLIC_BETA.md#downloads) option. The downloader assembles and verifies the 68.36 GB offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive, then select that folder in the update window and install 5.1.1.
+**Installing for the first time?** In the same window, choose the [base ZIP](docs/PUBLIC_BETA.md#downloads) option. The downloader assembles and verifies the 68.36 GB offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive, then select that folder in the update window and install 5.1.2.
 
 Use Windows x64, a current NVIDIA driver and OpenGL 4.3. Allow **100 GB of free space** in addition to the ZIP. GitHub’s **Code → Download ZIP** contains only the source files.
 
