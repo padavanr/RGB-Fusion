@@ -2,6 +2,14 @@
 
 [Home](../README.md) · [Русский](FUSION_RU.md) · [Test results](TESTS.md)
 
+## New projects and prop release
+
+- **File → New Project** (`Ctrl+N`) clears the active workspace without restarting. Saved files and recent projects are kept. To retain unsaved work, cancel and use **Save Project As** first.
+- In the grip editor for a separately added prop, go to the **first frame without a hold**, choose **Set down** or **Drop**, then **Release both hands here**. Later grip keys remain stored for undo or **Remove release**, but they no longer influence the released item. **Reduce staff wrist bend** upgrades the solve for eligible older imported staff grips without silently changing existing projects.
+- Props are optional and are added after retargeting. An imported FBX or OBJ starts with a single leading hand. Add an explicit second-hand grip or a handoff only on the relevant timeline intervals. This does not change saved grip keys in older takes.
+- At a manual release, the prop detaches on the selected frame. Locally, the last arm and finger grip correction fades back to the captured pose over about 0.2 s, without dragging the hands after the falling prop. The default **Drop** mode uses floor contact. Choose **Set down** to keep the released item in place.
+- **Release from motion (experimental)** is opt-in. It uses the recent held transforms, the prop's estimated inertia and contact with the floor and simplified animated body capsules. There is no body reaction or exact skin collision. Preview and FBX use the same release path.
+
 <a id="install"></a>
 
 ## First launch
@@ -111,6 +119,10 @@ Select Mixamo Xbot to preview a take immediately in the offline build. For anoth
 
 ## Props
 
+- To change the visible orientation of a separately loaded rigid prop, open **Edit grip**, enable **Rotate model only**, then drag a rotation ring (E) or enter XYZ angles. The hand pose and contact sockets stay fixed. The angle is saved with the take and carried into FBX. Use regular **Model** placement if the hands should follow the change.
+- To use a prop already skinned in a character FBX, map **Prop root** and one or both **grip bones** under it during FBX import. The socket's local Y points towards the thumb. In **Props**, select **Use rig prop**. It uses the authored grip frames and bakes the motion back to the original prop bone without creating another mesh or bone. One rigid prop is supported; the root must be unconnected and the grip bones are static markers under it.
+
+
 1. Select the character, open **Props** and choose **Load FBX / OBJ…**. Fusion suggests a grip from the recorded hands. Each take supports one prop. New captures skip the video search for objects.
 2. Click **Play** to review. Choose **Edit grip** to change the holding hand or use both hands. **Whole clip** replaces all handoffs. **From this frame** applies until the next handoff. Map the finger bones during character import for a more accurate fit.
 3. Press **E** and drag a ring around the selected hand. The red, green and blue rings rotate about local X, Y and Z. The outer ring rotates in the screen plane. Hold **Ctrl** for 15° steps or enter an exact angle in degrees.
@@ -164,3 +176,19 @@ Choose **File → Open synchronized cameras**. Load the matching calibration or 
 A test character retained its jaw animation and facial shapes after FBX export and reimport. MetaHuman playback still needs testing in Unreal Editor.
 
 Fusion recognizes [CC Standard 60+ and Extended 140+](https://www.reallusion.com/character-creator/list-of-standard-and-extended-expression-morphs.pdf) and legacy iClone 7 naming from the FBX morphs. The numbers refer to the character's expression library. Capture supplies up to 52 channels. A single channel can drive several morphs, such as the four areas of the lips. **Match by name** fills unassigned channels and keeps manual bindings. For rigs with separate eye or jaw bones, bind their local axes manually.
+
+
+### IK Pivot correction layers
+
+After retargeting, open **Edit animation** next to **Export FBX** in the main window, then **Advanced → IK Pivot +**. Select a wrist, foot, pelvis, or a supported rigid held prop. Set the pivot offset in local centimetres. For props you can use the origin/axis-end presets or **Pick on prop** and click the desired surface point. Right-click cancels picking.
+
+Use **W** to move the point in world axes and **E** to rotate around it. Edits create position and rotation tracks on the selected layer; **K** keys the current track and **S** keys both. Stack separate pivot layers for different controls. Each layer has an independent weight, mute, undo and timeline. The original captured motion is unchanged. The optional foot preservation keeps other feet on their original animated paths or existing pinned contacts; an explicit pin on the edited point takes precedence. For a held prop, use its pivot instead of trying to edit its gripping wrist independently. The prop is moved as one rigid object and the grip limits excessive reach. Holding and release keys stay in Props.
+
+Supported: standard rigid props in Follow/Video while held, wrists, feet, and pelvis. An already released object, special weapon/gear solvers and props bound to a native rig joint are not editable by this layer. When a supported held prop is edited before release, the existing solver starts the free trajectory from the new held motion. FBX contains baked motion; edit layers again in RGB Fusion, not as separate Maya layers in exported FBX.
+
+
+### Fast post-capture editing: layer and influence keys
+
+**Edit capture** opens in the simple layout. Add a layer with **+ Layer**, select a joint in the viewport, edit with W/E and press **S** to key the edited channels. Open **Advanced** for numeric XYZ, the IK-pivot setup, contact controls and neural tools. Existing profiles are not migrated and standalone animation keeps its extended layout.
+
+Use **0%** and **100%** to add exact influence keys on this frame, or set a value and press **Key weight**. Once the layer has a weight track, changing the slider keys that frame. The purple **Weight** lane is separate from the pose tracks: drag a diamond to retime it or use **×** beside **Key weight** to remove the current weight key. Values ease between keys and hold before the first and after the last. For a local correction, use **0 → 100 → 0**. At 0% the selected layer contributes nothing: the source motion and all other layers remain. An attached generated correction follows its source's animated weight. **Mute** disables without deleting the keys. FBX contains the resulting motion, not editable Maya weights.

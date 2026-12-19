@@ -1217,7 +1217,7 @@ default off. Projects retain their saved selections.
 | --- | --- |
 | **Enable Correction** | Show the corrected result. Turn it off to use the original motion and hide its correction tracks. Saved contact timings remain available when correction is enabled again. |
 | **Correction Mode → Flat Ground** | Use one correction floor for level ground. |
-| **Correction Mode → Multi Level** | Keep contacts at their inferred heights for stairs, slopes and changing levels. The single floor controls are inactive. Terrain geometry is not reconstructed. |
+| **Correction Mode → Multi Level** | Keep contacts at their inferred heights for stairs, slopes and changing levels. The single floor controls are inactive. Terrain geometry is not reconstructed. In RGB Fusion / FlowHMR, **Support height…** can set the height of existing foot contacts for a range. |
 | **Foot / Hand** | Correct only checked contact types. Disabling one retains its saved timing edits. Hand correction adjusts the arm for support contacts while retaining hand orientation. |
 | **Body** | Enable [Body Contact](#body-contact) for kneeling, sitting, crawling and rolling on a flat floor. Use **Apply Correction** to update the result. |
 | **Hand Floor Guard / Knee Pin (Experimental)** | Optional [Body Contact settings](#body-contact-options), off by default and available while **Body** is on. Hand Floor Guard keeps free hands above the floor; Knee Pin holds resting knees in place. |

@@ -53,6 +53,7 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
     dragStarted = Signal()
     dragFinished = Signal()
     dragCancelled = Signal()
+    pivotPicked = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -220,7 +221,29 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             self.unsetCursor()
             self.update()
 
+    pivot_point = None
+    picking_pivot = False
+
+    def set_pivot_pick(self, enabled):
+        self.picking_pivot = bool(enabled)
+        self.setCursor(Qt.CrossCursor) if enabled else self.unsetCursor()
+
+    def pick_prop_pivot(self, cursor):
+        from .retarget.pivot_layers import ray_hit
+        if self.placed is None or len(self.placed)!=2:
+            return None
+        asset,mat=self.placed
+        eye,cam=self._camera()
+        focal=.5*self.height()/math.tan(math.radians(20))
+        px,py=(np.asarray(cursor)-[self.width()*.5,self.height()*.5])/focal
+        direction=cam.T @ [px,-py,1.]
+        local=np.linalg.solve(mat[:3,:3],np.column_stack((eye-mat[:3,3],direction)))
+        hit=ray_hit(asset['vertices'],asset['faces'],*local.T)
+        return None if hit is None else hit*100.
+
     def _translate(self):
+        if self.pivot_point is not None:
+            return self.ik
         return self.role == 'Root' or (self.ik and (self.role == 'Hips' or self.role in _IK))
 
     def frame_selected(self):
@@ -234,7 +257,9 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
         close = 'Hand' in role and role[-1:].isdigit()
         span = max(lengths, default=.045 if close else .15)
         self.distance = float(np.clip(span*4., .22 if close else .5, 1.65))
-        self.center = point.copy()
+        if self.pivot_point is not None:
+            self.distance=max(.9,self.distance)
+        self.center = (point if self.pivot_point is None else self.pivot_point).copy()
         self.auto_fit = False
         self.update()
 
@@ -332,16 +357,17 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
     def _handles(self):
         """Return axis polylines, sampled in the right-handed positive rotation direction."""
         if (not self.editable or self.role not in self.roles or self.tool == 'select' or
-                (self.ik and not self._translate()) or (self.tool == 'rotate' and self.role == 'Root')):
+                (self.ik and not self._translate()) or
+                (self.tool == 'rotate' and self.role == 'Root' and self.pivot_point is None)):
             return []
         root = self.role == 'Root'
         pivot = self.roles['Hips'] if root else self.roles[self.role]
-        origin = self.joints[pivot]
+        origin = self.joints[pivot] if self.pivot_point is None else self.pivot_point
         _, depth = self._project(origin)
         if depth <= .04:
             return []
         translate = self._translate()
-        axes = np.eye(3) if translate else self.world[pivot, :3, :3]
+        axes = np.eye(3) if translate or self.pivot_point is not None else self.world[pivot, :3, :3]
         if self.frozen is not None:
             # IK can move the pivot while rotating an elbow under a hand
             # lock. Follow that pivot, preserving the original ring axes.
@@ -400,11 +426,12 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             return None
         i = self.roles[self.role]
         eye, basis = self._camera()
-        normal = self.world[i, :3, axis]
-        offset = self.joints[i]-eye
+        axes = self.world[i,:3,:3] if self.pivot_point is None else np.eye(3)
+        normal = axes[:,axis]
+        offset = (self.joints[i] if self.pivot_point is None else self.pivot_point)-eye
         if abs(normal @ offset) < .18*np.linalg.norm(normal)*np.linalg.norm(offset):
             return None  # Edge-on ring. Use the projected tangent instead.
-        xy = self.world[i, :3, :3][:, [(axis+1) % 3, (axis+2) % 3]]
+        xy = axes[:, [(axis+1) % 3, (axis+2) % 3]]
         xy = xy/np.linalg.norm(xy, axis=0)
         camera = basis @ np.column_stack((xy, offset))
         focal = self.height()*.5/math.tan(math.radians(20))
@@ -412,6 +439,12 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
         return np.linalg.inv(screen @ camera)
 
     def _draw_controls(self, painter):
+        if self.pivot_point is not None:
+            xy,z=self._project(self.pivot_point)
+            if z>.03:
+                painter.setBrush(QColor('#ffe09a'))
+                painter.setPen(QPen(QColor('#263345'),1.7))
+                painter.drawEllipse(QPointF(*xy),6.5,6.5)
         pts = self._controls()
         focus = self.active[0] if self.active is not None else self.hover
         if self.skeleton or self.mesh is None:
@@ -648,6 +681,16 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
         self.setFocus(Qt.MouseFocusReason)
         self.button = button = event.button()
         point = _point(event)
+        if self.picking_pivot and not event.modifiers() & Qt.AltModifier:
+            if button==Qt.LeftButton:
+                spot=self.pick_prop_pivot(point)
+                if spot is not None:
+                    self.pivotPicked.emit(spot)
+            if button==Qt.RightButton:
+                self.pivotPicked.emit(None)
+            self.button=None
+            self.update()
+            return
         hit = None
         if event.modifiers() & Qt.AltModifier:
             self.navigation = {Qt.LeftButton:'orbit', Qt.MiddleButton:'pan', Qt.RightButton:'dolly'}.get(button)
@@ -678,7 +721,8 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
             # A ring can cover another joint. A click picks that joint, while
             # a drag still uses the original ring until the button is released.
             self.click_role = self._joint(point) if button == Qt.LeftButton and self.axis != self.SCREEN else None
-            self.frozen = None if self._translate() else self.world[self.roles[self.role], :3, :3].copy()
+            self.frozen = (None if self._translate() else np.eye(3) if self.pivot_point is not None
+                           else self.world[self.roles[self.role], :3, :3].copy())
         if self.navigation or self.active is not None:
             self.last = point
             self.setCursor(Qt.ClosedHandCursor)
@@ -687,6 +731,9 @@ class KeyframeView(QOpenGLWidget if _GL else QWidget):
     def mouseMoveEvent(self, event):
         cursor = _point(event)
         if self.last is None:
+            if self.picking_pivot:
+                self.setCursor(Qt.CrossCursor)
+                return
             hit = self._hit(cursor)
             hover = hit[0] if isinstance(hit, tuple) else hit
             if self.hover != hover:

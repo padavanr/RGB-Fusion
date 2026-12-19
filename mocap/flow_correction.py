@@ -16,7 +16,7 @@ def code_identity():
     from .paths import ROOT
     from .resource_cache import code_hash
     return {name:(code_hash if name in ('flow_correction.py','correction_settings.py') else sha256)(ROOT/'mocap'/name) for name in
-        ('flow_correction.py','flow_floor.py','correction.py','multilevel_contacts.py','stay_in_place.py','hand_lock.py','contact_trajectory.py','contact_arm_plan.py','palm_contact.py','contact_pose_plan.py','contact_temporal_root.py','anatomical_ik.py','correction_settings.py','foot_contacts.py','option_tracks.py','scene_floor.py','body_contacts.py')}
+        ('flow_correction.py','flow_floor.py','correction.py','multilevel_contacts.py','stay_in_place.py','hand_lock.py','contact_trajectory.py','contact_arm_plan.py','palm_contact.py','contact_pose_plan.py','contact_temporal_root.py','anatomical_ik.py','correction_settings.py','foot_contacts.py','option_tracks.py','scene_floor.py','body_contacts.py','support_height.py')}
 
 
 def contact_probabilities(params,n):
@@ -135,6 +135,8 @@ def run(project,emit=lambda *a,**k:None,result='corrected_initial'):
         quats[:,0]=orientation.as_quat()[:,[3,0,1,2]]
     context=dict(frames=n,fps=fps,sources=sources)
     edited,body_ranges,revision,warning=read_contact_edits(project,'initial',context)
+    from .support_height import KEY as HEIGHT_KEY,override_plan
+    support_heights=body_ranges.get(HEIGHT_KEY) if options['foot_lock'] and options['mode']=='multi_level' else None
     hand_ranges=timing_pair(edited,2)
     ranges=timing_pair(edited,0)
     if not options['foot_lock']:ranges=[[],[]]
@@ -154,7 +156,7 @@ def run(project,emit=lambda *a,**k:None,result='corrected_initial'):
     # Mark before publishing any payload; interrupted generations cannot export.
     begin_update(project,kind,'correct')
     out_root,out_quat,report=correct_arrays(geometry.rest[:22],roots,quats,probes,probabilities,fps,floor,
-        preset=options['preset'],contact_ranges=ranges,pelvis_offset=options['pelvis_offset'],mode=options['mode'],foot_enabled=options['foot_lock'],emit=emit,body=plan,stay_plan=stay_plan)
+        preset=options['preset'],contact_ranges=ranges,pelvis_offset=options['pelvis_offset'],mode=options['mode'],foot_enabled=options['foot_lock'],emit=emit,body=plan,stay_plan=stay_plan,support_heights=support_heights)
     from .hand_lock import apply as apply_hands
     report['hand_lock']=apply_hands(geometry.rest[:22],roots,quats,out_root,out_quat,geometry.palm_offsets,fps,options['mode'],report['floor'],options['preset'],hand_ranges,options['hand_lock'],emit)
     report['warning']=' '.join(filter(None,(report['warning'],report['hand_lock']['warning'])))
@@ -167,6 +169,10 @@ def run(project,emit=lambda *a,**k:None,result='corrected_initial'):
     for first in range(0,n,128):after[first:first+128]=geometry.sample(out_root[first:first+128],out_quat[first:first+128])[0]
     contact_plan=(stay_plan.contacts if stay_plan is not None else
         prepare_contacts(probes,probabilities,fps,floor,options['preset'],ranges,options['mode']))
+    if support_heights:
+        contact_plan,_,_=override_plan(contact_plan,support_heights)
+        if not report.get('manual_support_height_frames'):
+            report['warning']=' '.join(filter(None,(report['warning'],'No active foot contacts overlap the manual support height ranges.')))
     active,anchors=contact_plan[:2]
     report.update(sole_metrics(probes,after,probabilities,active,anchors,report['segments'],fps,options['preset'],report['floor'],options['mode']))
     report['warning']=' '.join(filter(None,(report['warning'],warning)))

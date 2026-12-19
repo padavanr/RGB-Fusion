@@ -152,7 +152,7 @@ def _hermite(a, va, b, vb, count):
             (-2*t**3+3*t**2)*b + (t**3-t**2)*duration*vb)
 
 
-def contact_offsets(probes, active, anchors, support, shift, segments, fps, strength, flight):
+def contact_offsets(probes, active, anchors, support, shift, segments, fps, strength, flight, height_mask=None):
     """Keep stance targets; connect offsets in neighbouring non-contact frames.
 
     Contact timings are immutable. Transition samples are *not* new contacts.
@@ -161,7 +161,10 @@ def contact_offsets(probes, active, anchors, support, shift, segments, fps, stre
     of influence on either side. Never propagate a leg edit into flight.
     """
     offsets = np.zeros_like(support, dtype=np.float64)
-    offsets[active] = ((anchors-support-shift[:, None]) * strength[..., None])[active]
+    delta = anchors-support-shift[:, None]
+    offsets[active] = (delta*strength[..., None])[active]
+    if height_mask is not None:
+        offsets[...,1][height_mask] = delta[...,1][height_mask]
     transition = np.zeros_like(active)
     flight=np.broadcast_to(np.reshape(flight,(len(active),-1)),active.shape)
     maximum = max(2, round(fps * .5))

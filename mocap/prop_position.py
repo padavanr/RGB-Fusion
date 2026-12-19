@@ -91,6 +91,9 @@ class Scene(QOpenGLWidget if _GL else QWidget):
     def focus(self):
         if self.placed is None:
             return
+        if self.placed[0] is None:
+            self.hands()
+            return
         v = prop_view.mesh(self.placed)[0]
         self.center = .5*(v.min(axis=0)+v.max(axis=0))
         self.distance = max(.79,np.linalg.norm(np.ptp(v,axis=0))*1.65)
@@ -137,7 +140,7 @@ class Scene(QOpenGLWidget if _GL else QWidget):
                         self.actor.frame_key = None
                         self.actor.deform_frame(self.pose,self.frame)
                         self.actor.draw(*camera,self.width(),self.height())
-                    if self.placed is not None:
+                    if self.placed is not None and self.placed[0] is not None:
                         if self.model is None:
                             self.model = CharacterRenderer()
                         prop_view.draw(self.model,self.placed,camera,self)
@@ -150,7 +153,7 @@ class Scene(QOpenGLWidget if _GL else QWidget):
                 finally:
                     painter.endNativePainting()
             if not _GL or self.error:
-                parts = [prop_view.mesh(self.placed)] if self.placed is not None else []
+                parts = [prop_view.mesh(self.placed)] if self.placed is not None and self.placed[0] is not None else []
                 if self.mesh is not None:
                     parts.insert(0,prop_view.skin(self.mesh,self.pose))
                 prop_view.software(self,painter,parts,self.project)
@@ -158,7 +161,7 @@ class Scene(QOpenGLWidget if _GL else QWidget):
                 return
             painter.setRenderHint(QPainter.Antialiasing)
             markers,depth = self.project(self.markers)
-            if self.tool!='select' and (not self.selection or self.active[self.selection-1]):
+            if self.handles() is not None:
                 gizmo = self.gizmo or prop_gizmo.Gizmo(self,self.tool=='rotate')
                 gizmo.paint(painter,self.hover)
             for i,xy in enumerate(markers):
@@ -205,7 +208,8 @@ class Scene(QOpenGLWidget if _GL else QWidget):
 
     def handles(self):
         if (not self.editing or self.placed is None or self.tool=='select'
-                or (self.selection and not self.active[self.selection-1])):
+                or (self.selection and not self.active[self.selection-1])
+                or (not self.selection and self.placed[0] is None)):
             return None
         gizmo = prop_gizmo.Gizmo(self,self.tool=='rotate')
         return gizmo if gizmo.lines else None
@@ -342,6 +346,10 @@ class Position(QDialog):
         self.remove.clicked.connect(self.remove_prop)
         self.remove.setVisible(bool(prop))
         toolbar.addWidget(self.load_button)
+        self.native_button = QPushButton(L('Use rig prop','Реквизит из рига'))
+        self.native_button.clicked.connect(self.use_native)
+        self.native_button.setVisible(bool(self.anchors.get('native_prop')))
+        toolbar.addWidget(self.native_button)
         toolbar.addWidget(self.editing)
         self.tools = {}
         for mode,text in [('select',L('Select  Q','Выбор  Q')),('move',L('Move  W','Сдвиг  W')),
@@ -389,6 +397,11 @@ class Position(QDialog):
         self.reverse = QCheckBox(L('Reverse grip','Обратный хват'))
         self.reverse.clicked.connect(self.flip_blade)
         panel.addWidget(self.reverse)
+        self.relax_staff = QPushButton(L('Reduce staff wrist bend','Смягчить изгиб запястий на шесте'))
+        self.relax_staff.setToolTip(L('Apply the current staff solver to an older grip without moving the palm off the handle.',
+                                      'Применить новый расчёт к старому хвату, не отрывая ладони от рукояти.'))
+        self.relax_staff.clicked.connect(self.reduce_staff_bend)
+        panel.addWidget(self.relax_staff)
         self.when = QComboBox()
         self.when.addItem(L('Whole clip','Весь ролик'),'all')
         self.when.addItem(L('From this frame','С текущего кадра'),'key')
@@ -398,10 +411,30 @@ class Position(QDialog):
         self.erase = QPushButton(L('Remove grip change','Убрать смену хвата'))
         self.erase.clicked.connect(lambda:self.change_grip(-1))
         panel.addWidget(self.erase)
+        self.release_mode = QComboBox()
+        self.release_mode.addItem(L('Set down: stay in place','Оставить на месте'),True)
+        self.release_mode.addItem(L('Drop: fall to the floor','Уронить на пол'),False)
+        self.release_mode.setToolTip(L(
+            'Release from motion: the item inherits motion and contacts the floor and simplified body colliders.',
+            'Отпустить по движению: предмет наследует движение и сталкивается с полом и упрощёнными коллайдерами тела.'))
+        panel.addWidget(self.release_mode)
+        self.mark_release = QPushButton(L('Release both hands here','Отпустить обе руки с этого кадра'))
+        self.mark_release.setToolTip(L('This is the first frame with no prop grip. Existing poses remain editable.',
+                                       'Это первый кадр без хвата предмета. Позы по-прежнему можно редактировать.'))
+        self.mark_release.clicked.connect(lambda:self.change_release(False))
+        panel.addWidget(self.mark_release)
+        self.clear_release = QPushButton(L('Remove release','Удалить отпускание'))
+        self.clear_release.clicked.connect(lambda:self.change_release(True))
+        panel.addWidget(self.clear_release)
         panel.addWidget(QLabel(L('Adjust','Настроить')))
         self.which = QComboBox()
         self.which.addItems([L('Model','Модель'),L('Left grip','Левый хват'),L('Right grip','Правый хват')])
         panel.addWidget(self.which)
+        self.model_only = QCheckBox(L('Rotate model only','Вращать только модель'))
+        self.model_only.setToolTip(L('Rotate the visible prop without moving either hand or changing the grip.',
+                                     'Поворачивает модель реквизита, не меняя хват и положение кистей.'))
+        self.model_only.toggled.connect(self.independent_rotation)
+        panel.addWidget(self.model_only)
         self.linked = QCheckBox(L('Move prop with hand  ·  D','Двигать предмет с кистью  ·  D'))
         self.linked.setToolTip(L('Tap D to switch. Hold D while dragging to invert temporarily.',
                                  'Нажмите D для переключения. Удерживайте D при перетаскивании для временной смены режима.'))
@@ -511,7 +544,7 @@ class Position(QDialog):
             raise
 
     def set_tool(self,mode):
-        if not self.prop:
+        if not self.prop or (mode=='move' and self.model_rotation()):
             return
         if self.scene.drag is not None:
             self.scene.end_drag()
@@ -521,6 +554,15 @@ class Position(QDialog):
         for key,button in self.tools.items():
             button.setChecked(mode==key)
         self.scene.update()
+
+    def model_rotation(self):
+        return not self.which.currentIndex() and self.model_only.isChecked()
+
+    def independent_rotation(self,checked):
+        if checked:
+            self.set_tool('rotate')
+            self.which.setCurrentIndex(0)
+        self.fill()
 
     def flip_blade(self,checked):
         self.pause()
@@ -587,6 +629,8 @@ class Position(QDialog):
         if self.d_pressed is not None:
             self.d_pressed[2] = True
         rotation,delta = event
+        if self.model_rotation() and not rotation:
+            return
         a = self._start_part.get('angles',[0.]*3)
         offset = self._start_part.get('offset_cm',[0.]*3)
         angles = prop_gizmo.rotated(a,delta) if rotation else a
@@ -600,13 +644,13 @@ class Position(QDialog):
         # Always solve from the press pose. This avoids accumulating rounded
         # spin-box offsets and keeps the selected palm fixed on long drags.
         self.prop = self._drag_start
-        if 'custom' in self.prop and (not self.which.currentIndex() or not self.linked.isChecked()):
+        if not self.model_rotation() and 'custom' in self.prop and (not self.which.currentIndex() or not self.linked.isChecked()):
             self._pressed_fit = True
             self.auto_fit.start(85)
         self.changed()
 
     def link_mode(self):
-        if self.prop and not self.which.currentIndex():
+        if self.prop and not self.which.currentIndex() and not self.model_rotation():
             self.which.setCurrentIndex(1+int(motion.mode(self.prop,self.frame).endswith('right')))
         self.fill()
 
@@ -668,11 +712,16 @@ class Position(QDialog):
     def set_model(self,prop,*,frame_view=True):
         from .prop_ui import upgrade
         self.prop = upgrade(deepcopy(prop))
+        self.set_throw_mode(self.prop)
         is_bow = bool(prop and ('bow' in prop or prop.get('rigid_bow')))
+        native = (prop or {}).get('joint_sockets')
         for i in range(self.hands.count()):
-            if self.hands.itemData(i).startswith('both'):
-                self.hands.model().item(i).setEnabled(not is_bow)
-                self.hands.view().setRowHidden(i,is_bow)
+            mode = self.hands.itemData(i)
+            lead = 'RightHand' if mode.endswith('right') else 'LeftHand'
+            both = mode.startswith('both')
+            enabled = not (both and is_bow) and (not native or (lead in native and (not both or len(native)==2)))
+            self.hands.model().item(i).setEnabled(enabled)
+            self.hands.view().setRowHidden(i,not enabled)
         self.when.setVisible(not is_bow)
         self.hands.setToolTip(L('Hand on the bow grip.',
                                 'Кисть на рукояти лука.') if is_bow else
@@ -685,6 +734,10 @@ class Position(QDialog):
             button.setVisible(bool(prop))
         self.editing.setEnabled(bool(prop))
         self.remove.setVisible(bool(prop))
+        available = motion.model_rotation_available(prop)
+        self.model_only.setVisible(available)
+        if not available:
+            self.model_only.setChecked(False)
         if not prop:
             self.editing.setChecked(False)
         else:
@@ -723,6 +776,13 @@ class Position(QDialog):
         else:
             self.accept()
 
+    def use_native(self):
+        from .retarget.native_prop import new_item
+        self.pause()
+        self.remember()
+        self.set_model(new_item(self.anchors))
+        self.editing.setChecked(True)
+
     def load_model(self):
         self.pause()
         path,_ = QFileDialog.getOpenFileName(self,L('Load prop','Загрузить реквизит'),'','FBX / OBJ (*.fbx *.obj *.FBX *.OBJ)')
@@ -757,6 +817,44 @@ class Position(QDialog):
         for name,button in self.tools.items():
             button.setChecked(checked and self.scene.tool==name)
         self.scene.update()
+
+    def reduce_staff_bend(self):
+        from .prop_ui import staff_relaxation_available
+        if not staff_relaxation_available(self.prop) or self.prop.get('grip_solver')==3:
+            return
+        self.pause()
+        self.remember()
+        self.prop = dict(self.prop,grip_solver=3)
+        self.render()
+
+    def set_throw_mode(self, prop):
+        index = self.release_mode.findData('physics')
+        eligible = motion.physical_release_available(prop)
+        if eligible and index<0:
+            self.release_mode.addItem(L('Release from motion (experimental)','Отпустить по движению (экспериментально)'),'physics')
+        elif not eligible and index>=0:
+            self.release_mode.removeItem(index)
+        current=prop or {}
+        automatic=eligible and (current.get('physical_release') or current.get('throw_arc'))
+        self.release_mode.setCurrentIndex(self.release_mode.findData('physics') if automatic
+                                          else (0 if current.get('resting',False) else 1))
+
+    def change_release(self, remove):
+        from .prop_ui import release_at
+        self.pause()
+        if not self.prop or {'joint_sockets','bow'}.intersection(self.prop):
+            return
+        mode = self.release_mode.currentData()
+        try:
+            updated = release_at(self.prop,None if remove else self.frame,self.editor.n,
+                                 resting=mode is True,physical=mode=='physics')
+        except (ValueError,TypeError) as error:
+            self.status.setText(str(error))
+            return
+        if updated != self.prop:
+            self.remember()
+            self.prop = updated
+            self.render()
 
     def change_grip(self,index):
         from .prop_ui import change,with_reload
@@ -810,6 +908,8 @@ class Position(QDialog):
     def part(self):
         j = self.which.currentIndex()
         if not j:
+            if self.model_rotation():
+                return dict(angles=self.prop.get('model_angles',[0.]*3))
             return self.prop.get('placement',{})
         if self.linked.isChecked():
             return self.prop.get('carry',{})
@@ -821,7 +921,13 @@ class Position(QDialog):
         self.changing = True
         selected = self.which.currentIndex()
         self.scene.selection = selected
-        self.scale.setEnabled(selected==0)
+        self.model_only.setEnabled(motion.model_rotation_available(self.prop))
+        if self.model_rotation() and self.scene.tool=='move':
+            self.scene.tool = 'rotate'
+            self.tools['rotate'].setChecked(True)
+            self.tools['move'].setChecked(False)
+        self.tools['move'].setEnabled(not self.model_rotation())
+        self.scale.setEnabled(selected==0 and not self.model_rotation() and not self.prop.get('joint_sockets'))
         data = self.part()
         self.scale.setValue(100*self.prop.get('placement',{}).get('scale',1.))
         for key,fields in self.fields.items():
@@ -843,10 +949,11 @@ class Position(QDialog):
 
     def show_contact(self):
         selected = self.which.currentIndex()
-        ready = not selected or (hasattr(self.scene,'active') and self.scene.active[selected-1])
-        for fields in self.fields.values():
+        ready = (not self.prop.get('joint_sockets') if not selected else
+                 hasattr(self.scene,'active') and self.scene.active[selected-1])
+        for name,fields in self.fields.items():
             for field in fields:
-                field.setEnabled(bool(ready))
+                field.setEnabled(bool(ready and (name=='angles' or not self.model_rotation())))
         auto = selected and self.prop.get('surface_fit') and 'custom' in self.prop
         self.diameter.setReadOnly(bool(auto))
         self.diameter.setToolTip(L('Estimated at the selected grip.','Измерено у выбранной кисти.') if auto else '')
@@ -869,7 +976,7 @@ class Position(QDialog):
     def drag(self,event):
         rotation,delta = event
         j = self.which.currentIndex()
-        if j and not self.scene.active[j-1]:
+        if (j and not self.scene.active[j-1]) or (self.model_rotation() and not event[0]):
             return
         if self.d_pressed is not None:
             self.d_pressed[2] = True
@@ -881,7 +988,8 @@ class Position(QDialog):
         self.changing = False
         # While dragging, update the wrist and handle thickness immediately.
         # Fit each finger to triangles once the pointer settles.
-        if (self.scene.drag is not None and 'custom' in self.prop and (not j or not self.linked.isChecked())):
+        if (not self.model_rotation() and self.scene.drag is not None and 'custom' in self.prop
+                and (not j or not self.linked.isChecked())):
             self._pressed_fit = True
             self.auto_fit.start(85)
         self.changed()
@@ -896,12 +1004,24 @@ class Position(QDialog):
     def changed(self,*_,reset=False):
         if self.changing or not self.prop:
             return
+        if self.model_rotation():
+            angles = [box.value() for box in self.fields['angles']]
+            before = self.prop.get('model_angles',[0.]*3)
+            if angles!=before:
+                self.remember()
+                self.prop = dict(self.prop)
+                if any(angles):
+                    self.prop['model_angles'] = angles
+                else:
+                    self.prop.pop('model_angles',None)
+                self.render()
+            return
         self.remember()
         data = {k:[box.value() for box in fields] for k,fields in self.fields.items()}
         j = self.which.currentIndex()
         old = self.part()
         diameter = self.prop['diameter_mm'] if self.diameter.isReadOnly() else self.diameter.value()
-        self.prop = dict(self.prop,diameter_mm=diameter,surface_fit=True)
+        self.prop = dict(self.prop,diameter_mm=diameter,surface_fit=not self.prop.get('joint_sockets'))
         if j and self.linked.isChecked():
             # The carry transform is relative to the moving prop control.
             # Compensate for rotation about the selected socket, not the origin.
@@ -925,7 +1045,7 @@ class Position(QDialog):
                 self.prop['grips'] = grips
             else:
                 self.prop.pop('grips',None)
-        else:
+        elif not self.prop.get('joint_sockets'):
             if reset:
                 self.prop.pop('placement',None)
             else:
@@ -956,7 +1076,7 @@ class Position(QDialog):
             if self._pressed_fit:
                 a = dict(a,_quick_grip=True)
             pose = layers.preview_frame(self.frames[f],f,a,self.preview)
-            placed = prop_view.place(pose,f,(a,p)) if p else None
+            placed = prop_view.place(pose,f,(a,p),controls=True) if p else None
             self.scene.pose = np.array(pose,np.float32,order='C')
             self.scene.placed = placed
             self.scene.frame = f
@@ -965,10 +1085,20 @@ class Position(QDialog):
                 self.ok.setEnabled(bool(self.editor.profile.get('prop')))
                 self.status.setText(L('Load a model to fit it to the hands.','Загрузите модель, чтобы привязать её к рукам.'))
                 return
-            self.hands.setCurrentIndex(self.hands.findData(motion.mode(p,f)))
+            from .prop_ui import staff_relaxation_available
+            self.relax_staff.setVisible(staff_relaxation_available(p) and p.get('grip_solver')!=3)
+            released = f>p.get('drop_frame',f)
+            supported = not {'joint_sockets','bow'}.intersection(p)
+            self.release_mode.setVisible(supported)
+            self.mark_release.setVisible(supported)
+            self.mark_release.setEnabled(f>0)
+            self.clear_release.setVisible(supported and 'drop_frame' in p)
+            self.hands.setEnabled(not released)
+            self.when.setEnabled(not released)
+            self.hands.setCurrentIndex(-1 if released else self.hands.findData(motion.mode(p,f)))
             for j in (1,2):
                 self.which.model().item(j).setEnabled(('bow' not in p and not p.get('rigid_bow')) or j==self.lead_selection())
-            self.erase.setVisible(bool(f and any(k==f for k,_ in p['keys'])))
+            self.erase.setVisible(bool(not released and f and any(k==f for k,_ in p['keys'])))
             weights = motion.timing(a,p,self.editor.fps)[f]
             self.scene.active = weights[:2]>.01
             self.changing = True

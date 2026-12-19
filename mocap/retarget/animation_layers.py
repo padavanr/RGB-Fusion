@@ -11,7 +11,8 @@ from pathlib import Path
 import numpy as np
 
 from .easy import FINGERS, ROLES
-from . import contact_lock
+from . import contact_lock, pivot_layers
+from .layer_weight import validate_weight_keys, weighted_layers, weight_at
 from .file_paths import io_path, save_blend
 from .mapping import A, NAMES, body_trajectory_root
 
@@ -38,6 +39,7 @@ def validate(profile, frames, roles=None):
                 or not number(layer.get('weight')) or not 0 <= layer['weight'] <= 1
                 or type(layer.get('mute')) is not bool or not isinstance(layer.get('keys'), dict)):
             raise ValueError('Invalid layer name, weight, mute or keys.')
+        validate_weight_keys(layer,frames)
         if (type(layer.get('dynamics', False)) is not bool
                 or type(layer.get('follows_previous', False)) is not bool
                 or (layer.get('follows_previous') and (index == 0 or profile['layers'][index-1].get('follows_previous')))):
@@ -47,8 +49,13 @@ def validate(profile, frames, roles=None):
                 or not isinstance(gaits, list) or len(gaits) > frames
                 or any(kind not in ('walk', 'run') for kind in gaits)):
             raise ValueError('Invalid keyframe locomotion settings.')
+        pivot = layer.get('pivot')
+        if 'pivot' in layer:
+            pivot_layers.validate(pivot, roles)
+            if set(layer['keys']).difference(pivot_layers.CHANNELS) or layer.get('follows_previous'):
+                raise ValueError('IK pivot layers use only pivot position and rotation tracks.')
         for role, keys in layer['keys'].items():
-            if role not in allowed or not isinstance(keys, list):
+            if role not in (pivot_layers.CHANNELS if pivot else allowed) or not isinstance(keys, list):
                 raise ValueError('Invalid or unmapped animation channel: '+str(role))
             last = -1
             for key in keys:
@@ -104,13 +111,18 @@ def _mul(a, b):
 
 def _deltas(profile, frame, roles=None):
     result = {}
-    for layer in profile['layers']:
-        if layer['mute'] or not layer['weight']:
+    for layer in weighted_layers(profile):
+        if layer['mute'] or layer.get('pivot'):
             continue
+        influence=weight_at(layer,frame)
+        if not np.any(influence):
+            continue
+        if not np.isscalar(influence):
+            influence=influence[:,None]
         for role, keys in layer['keys'].items():
             if not keys or role in contact_lock.IK or (roles is not None and role not in roles):
                 continue
-            xyz = _sample(layer, role, frame)*layer['weight']
+            xyz = _sample(layer, role, frame)*influence
             if not np.any(xyz):
                 continue
             if role == 'Root':
@@ -202,11 +214,24 @@ def _corrections(posed, frame, anchors, profile, diagnostics=None):
         before = stance(posed,frame,anchors,profile['prop'])
         if before:
             posed = _pose(posed,frame,anchors,before)
+    pivot_edits = list(pivot_layers.samples(profile,frame))
+    floor_pose=posed
+    hip_changes, preserve_feet = pivot_layers.hips_edit(posed, anchors, pivot_edits)
+    if hip_changes:
+        posed = _pose(posed,frame,anchors,hip_changes)
+        for r,v in hip_changes.items():
+            previous = before.get(r)
+            before[r] = v if previous is None else (previous+v if r=='Root' else _mul(previous,v))
     goals = contact_lock.targets(frame, anchors, profile, posed)
+    if pivot_edits:
+        if preserve_feet:
+            pivot_layers.support_feet(floor_pose,anchors,goals)
+        pivot_layers.body_goals(posed, frame, anchors, profile, goals, pivot_edits)
     fingers = {}
     if profile.get('prop'):
         from .prop_motion import constrain
-        fingers = constrain(posed, frame, anchors, profile, goals)
+        fingers = constrain(posed, frame, anchors, profile, goals,
+                            pivot_edits=[e for e in pivot_edits if e[0]['target']=='Prop'])
     extra = solve(posed, anchors, goals, frame) if goals else {}
     if goals and not profile.get('prop') and anchors.get('_contacts', {}).get('surface') is not None:
         from .grip_opening import changes
@@ -225,6 +250,13 @@ def _corrections(posed, frame, anchors, profile, diagnostics=None):
             extra[role] = change+extra[role]
         else:
             extra[role] = _mul(change,extra[role])
+    prop = profile.get('prop')
+    if prop and prop.get('manual_release') and frame > prop['drop_frame']:
+        # The prop is already free. Fade only the residual local pose left
+        # by its last grip, never a world-space target attached to the prop.
+        from .prop_drop import release_blend
+        for role, q in release_blend(anchors, profile, frame, goals).items():
+            extra[role] = _mul(extra[role], q) if role in extra else q
     if diagnostics is not None:
         # Report remaining reach after the contact fade, not the deliberate
         # gap between a releasing wrist and the original grip.
@@ -248,6 +280,9 @@ def preview_frame(matrices, frame, anchors, profile, diagnostics=None):
         extra = _corrections(posed, frame, anchors, profile, diagnostics)
         if extra:
             posed = _pose(posed, frame, anchors, extra)
+    if profile.get('prop',{}).get('joint_sockets'):
+        from .native_prop import preview
+        preview(posed,frame,anchors,profile['prop'])
     return posed
 
 
@@ -267,6 +302,9 @@ def _resolved(matrices, frames, anchors, profile):
         corrections = _corrections(posed, frame, anchors, profile)
         if profile.get('prop') and '_prop_output' in anchors:
             from .prop_motion import transform
+            if profile['prop'].get('joint_sockets'):
+                from .native_prop import binding
+                binding(anchors,profile['prop'])
             final = _pose(posed,frame,anchors,corrections)
             anchors['_prop_output'][frame] = transform(final,frame,anchors,profile['prop'])
             if 'bow' in profile['prop']:
@@ -340,11 +378,11 @@ def _mapping(arm, names, rig):
     return dict(body, **fingers, Root=root)
 
 
-def existing_names(folder, keyed, n):
+def existing_names(folder, keyed, n, native=None):
     """Read an old Easy take without reimporting its FBX or changing its preview."""
     folder = Path(folder)
     preview = np.load(io_path(folder/'preview-frames.npy'), mmap_mode='r', allow_pickle=False)
-    if preview.shape != (n, len(set(keyed))+1, 4, 4):
+    if preview.shape != (n, len(set(keyed)|({native['PropRoot']} if native else set()))+1, 4, 4):
         raise ValueError('Saved animation and preview palette differ. Retarget the character again.')
     # Older saved takes retained the solved stance but not the canonical asset.
     path = Path(io_path(folder/'mixamo-canonical.npz'))
@@ -358,7 +396,8 @@ def existing_names(folder, keyed, n):
 
 
 def write_anchors(out, arm, keyed, names, rig, n):
-    palette = sorted(set(keyed))
+    native = rig.get('semantic',{}).get('native_prop')
+    palette = sorted(set(keyed)|({native['PropRoot']} if native else set()))
     index = {name: i for i, name in enumerate(palette)}
     roles = {role: index[name] for role, name in _mapping(arm, names, rig).items() if name in index}
     if not set(NAMES+['Root']) <= roles.keys():
@@ -374,6 +413,9 @@ def write_anchors(out, arm, keyed, names, rig, n):
         parents.append(index[parent.name] if parent else -1)
         bind.append((convert @ np.asarray(arm.matrix_world @ bone.matrix_local)).tolist())
     data = dict(version=1, names=palette, roles=roles, parents=parents, bind=bind, frames=int(n))
+    if native:
+        from .native_prop import config
+        data['native_prop'] = config(arm,native,index,convert)
     Path(io_path(Path(out)/'animation-anchors.json')).write_text(json.dumps(data, allow_nan=False), encoding='utf8')
 
 

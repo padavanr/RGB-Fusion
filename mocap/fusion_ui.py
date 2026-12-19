@@ -316,6 +316,11 @@ def build_sidebar(w, side, file_menu):
                                 'Привязать предмет к рукам персонажа с захватом движения'))
     w.fusion_props.clicked.connect(lambda: open_props(w))
     column.addWidget(w.fusion_props)
+    from .keyframe_ui import open_capture
+    w.fusion_keyframes = QPushButton(L('Edit animation', 'Править анимацию'))
+    w.fusion_keyframes.clicked.connect(lambda: open_capture(w))
+    w.fusion_keyframes.hide()
+    column.addWidget(w.fusion_keyframes)
     w.fusion_export = QPushButton()
     w.fusion_export.clicked.connect(lambda: w.save_fbx(quick=plain_fbx(w)))
     column.addWidget(w.fusion_export)
@@ -364,6 +369,13 @@ def refresh(w):
     if hasattr(w, 'fusion_props'):
         w.fusion_props.setEnabled(idle)
     selected = w.selected_character()
+    from .keyframe_ui import capture_options
+    keyframes=bool(capture_options(w))
+    w.fusion_keyframes.setVisible(keyframes)
+    w.fusion_keyframes.setEnabled(idle and keyframes)
+    w.fusion_keyframes.setToolTip(L(
+        'Open Keyframe Mode for the transferred character. Changes are saved as separate layers.',
+        'Открыть редактор для перенесённой анимации. Правки сохраняются отдельными слоями.'))
     name = selected['name'] if selected and selected.get('visible', True) else ''
     if name:
         from PySide6.QtCore import Qt

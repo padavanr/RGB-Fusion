@@ -2,6 +2,8 @@
 
 Read [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md) before operating or changing this project. It covers installation, model selection, GUI workflows, retargeting, projects, resources, data protection and the main code paths. Consult the linked user and developer guides for detail.
 
+For the offline RGB Fusion order (raw inference, automatic processing, optional source correction, target retargeting and user edits), read [RGB Fusion processing order](docs/AGENT_GUIDE.md#rgb-fusion-processing-order).
+
 For model-specific files, defaults and workflow, use [docs/models/README.md](docs/models/README.md).
 
 For MAMMA runtime installation, native SAM 2/SDF builds or repair, follow

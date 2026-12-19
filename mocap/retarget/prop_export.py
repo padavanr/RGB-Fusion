@@ -2,7 +2,7 @@
 import numpy as np
 
 from .mapping import A
-from .prop_mesh import COLORS, FINISH, geometry
+from .prop_mesh import COLORS, FINISH, display_geometry
 
 
 BOW_JOINTS = ('RGB_Bow_Upper','RGB_Bow_Lower','RGB_Bow_Nock')
@@ -472,7 +472,7 @@ def add_meshes(arm, item, transform, motions, joints):
         if 'pickup' in item['reload']:
             meshes += (mag,)
     else:
-        meshes = (geometry(item),)
+        meshes = (display_geometry(item),)
     result = []
     for i,(label,motion) in enumerate(motions.items()):
         name = label+'_Mesh' if i else 'RGB_Prop_'+item['kind']

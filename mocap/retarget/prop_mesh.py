@@ -377,3 +377,13 @@ def geometry(prop):
         scale,angles,offset = placement_key(prop['placement'])
         v = (v @ (_rotation(angles)*scale).T + np.asarray(offset)*.01).astype(np.float32)
     return v,f,c
+
+
+def display_geometry(prop):
+    """Rotate only the visible rigid mesh about its model origin, not its sockets."""
+    v,f,c = geometry(prop)
+    if 'model_angles' in prop:
+        from .prop_motion import _rotation
+        pivot = np.asarray(prop.get('placement',{}).get('offset_cm',[0.]*3))*.01
+        v = ((v-pivot) @ _rotation(prop['model_angles']).T + pivot).astype(np.float32)
+    return v,f,c

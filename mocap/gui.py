@@ -796,6 +796,9 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             visible=self.motion_correction.isChecked())
         self.slider.update()
         self.reset_footlocks_button.setEnabled(self.slider.contact_edit_enabled)
+        height_mode=self.model_choice.currentData()=='flowhmr' and self.correction_mode.currentData()=='multi_level' and not object_contacts
+        self.support_height_button.setVisible(height_mode)
+        self.support_height_button.setEnabled(height_mode and self.support_height_available())
         self.reset_footlocks_button.setText(tr('Reset Contacts') if object_contacts else tr('Reset Locks'))
         self.reset_footlocks_button.setToolTip('Restore the automatic hand contacts for this object and person.' if object_contacts else
                                            'Restore automatic contact timings for this person. Click Apply Correction to update the motion.')
@@ -816,6 +819,7 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         self.play_button.setEnabled(self.info is not None and self.video_readable)
         for action in self.open_actions:
             action.setEnabled(not self.busy)
+        self.new_project_action.setEnabled(self.can_start_new_project())
         self.save_project_action.setEnabled(not self.busy and not self.contact_saving and self.video_path is not None and self.info is not None)
         self.mesh_button.setEnabled(self.preview_preparation_available())
         self.import_character_action.setEnabled(not self.busy and not self.contact_saving)
@@ -1012,15 +1016,32 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         if name:
             self.load_video(Path(name))
 
+    def can_start_new_project(self):
+        return not (self.busy or self.contact_saving or self.mamma_pending
+                    or self.character_process is not None
+                    or getattr(self, '_preview_export', None) is not None)
+
+    def new_project(self):
+        if not self.can_start_new_project():
+            return False
+        if self.video_path is not None or self.project is not None or self.workspace_root is not None or self.characters:
+            answer = QMessageBox.question(self, tr('New Project'), localized(
+                'Close the current workspace and start a blank project? Existing files are kept. To keep unsaved work, cancel and use Save Project As first.',
+                'Закрыть текущую рабочую область и начать новый проект? Файлы останутся на диске. Чтобы сохранить несохранённую работу, отмените и выберите «Сохранить проект как…».'),
+                QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
+            if answer != QMessageBox.Yes:
+                return False
+        return self.load_video(None)
+
     def load_video(self, path):
         if self.busy or self.contact_saving:
             return
         try:
-            selected=self.capture_characters()
-            keep_session=self.character_root==self.character_session
+            selected=self.capture_characters() if path is not None else None
+            keep_session=path is not None and self.character_root==self.character_session
+            if self.workspace_root is not None:self.remember_workspace_model()
             if not keep_session:
                 self.character_session=self.character_session.with_name(uuid.uuid4().hex)
-            if self.workspace_root is not None:self.remember_workspace_model()
             self.clear_mamma_inputs()
             self.workspace_root=None;self._workspace_video_reference=False;self._workspace_camera=None
             self.stop_playback()
@@ -1054,6 +1075,32 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             self.source_offset = self.source_end = 0.0
             self.video_readable = False
             self.slider.setRange(0, 0)
+            if path is None:
+                self._retarget_after_face=None
+                self._capture_characters=None
+                self._workspace_pending_view={}
+                if getattr(self,'_face_playback',None) is not None:
+                    self._face_playback.request(None)
+                self.suspend_stream()
+                self.close_stream()
+                if self.preview_audio is not None:
+                    self.preview_audio.close()
+                    self.preview_audio=None
+                self.video_view.shutdown()
+                self.video_view.set_preview_rotation(0.)
+                self.video_view.reset_view()
+                self.slider.set_media(30.,has_motion=False)
+                self.slider.reset_trim()
+                self.clip_changed(0,1)
+                self.present_frame(0)
+                self.fps_label.setText(tr('No clip loaded'))
+                self.filename.setText(tr('Open a video or drop it into the workspace'))
+                self.status.setText(localized('New project. Open or drop a video.','Новый проект. Откройте или перетащите видео.'))
+                self.task_info.clear()
+                self.progress.setRange(0,100)
+                self.progress.setValue(0)
+                self.update_readiness()
+                return True
             self.filename.setText(localized(f"{path.name} · Opening video...", f"{path.name} · Открываю видео…"))
             self.video_view.open(path)
             self.update_readiness()
@@ -1063,8 +1110,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
                     focus(self,next(c for c in selected['characters'] if c['id']==selected['selected']))
                 else:
                     self.adopt_characters(selected)
+            return True
         except Exception as error:
-            QMessageBox.warning(self, "Video Error", str(error))
+            QMessageBox.warning(self, tr('New Project') if path is None else "Video Error", str(error))
+            return False
 
     def video_ready(self, info):
         if self.mamma_video_ready(info):return
@@ -1606,7 +1655,30 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         else:
             self.save_foot_contacts(None)
 
-    def save_foot_contacts(self,overrides,ranges=None):
+    def support_height_available(self):
+        info=self.contact_tracks.get(base_result(self.active_result))
+        return bool(self.project is not None and not self.busy and not self.contact_saving
+                    and self.slider.object_contact_bounds is None and self.model_choice.currentData()=='flowhmr'
+                    and self.correction_mode.currentData()=='multi_level' and self.motion_correction.isChecked()
+                    and self.foot_lock.isChecked() and info and self.info and info['context']['frames']==self.info['frames'])
+
+    def edit_support_height(self):
+        if self.support_height_available():
+            from .support_height_ui import dialog
+            dialog(self)
+
+    def set_support_height(self, sides, first, end, height):
+        if not self.support_height_available():
+            return False
+        from .support_height import KEY,edit
+        info=self.contact_tracks[base_result(self.active_result)]
+        saved=info.get(KEY,[[],[]])
+        updated=edit(saved,info['context']['frames'],sides,first,end,height)
+        if updated!=saved:
+            self.save_foot_contacts(info['overrides'],info['ranges'],heights=updated)
+        return True
+
+    def save_foot_contacts(self,overrides,ranges=None,*,heights=None):
         if self.project is None or self.busy or self.contact_saving:return
         base=base_result(self.active_result);info=self.contact_tracks.get(base)
         if info is None:return
@@ -1621,6 +1693,14 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             overrides=[None]*OPTION_ROW+list(kept[OPTION_ROW:])
             ranges=[*info['automatic'][:OPTION_ROW],*info['ranges'][OPTION_ROW:]]
         body={key:track for key,track in zip(TRACK_KEYS,overrides[4:]) if track is not None}
+        from .support_height import KEY
+        selected_heights=info.get(KEY,[[],[]]) if heights is None else heights
+        if any(selected_heights):body[KEY]=selected_heights
+        if heights is not None:
+            self.contact_save_words=(
+                localized('Saving support height…','Сохраняю высоту опоры…'),
+                localized('Support height saved. Click Apply Correction.','Высота опоры сохранена. Нажмите «Применить коррекцию».'),
+                localized('Could not save support height: ','Не удалось сохранить высоту опоры: '))
         self.stop_playback();self.contact_saving=True
         try:self.contact_save_token=self.contact_writer.request(self.project,base,overrides[:4],info['context'],body=body)
         except Exception as error:
@@ -1631,7 +1711,8 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         self.contact_previous=(self.project,base,info)
         # Keep immutable metadata while the writer commits off the GUI thread.
         self.contact_tracks[base]={**info,'ranges':ranges,'overrides':overrides,
-                                   'manual':any(track is not None for track in overrides),'unsaved':True}
+                                   KEY:selected_heights,
+                                   'manual':any(track is not None for track in overrides) or any(selected_heights),'unsaved':True}
         self.status.setText(self.contact_save_words[0])
         self.update_readiness()
 

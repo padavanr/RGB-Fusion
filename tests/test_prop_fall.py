@@ -13,6 +13,35 @@ else:
 
 
 class FallTests(unittest.TestCase):
+    def test_explicit_release_preserves_handoff_and_frees_both_hands(self):
+        from mocap.prop_ui import release_at
+        from mocap.retarget import prop_drop, prop_motion as motion
+        base=dict(kind='staff', motion='follow', keys=[[0,'right'],[4,'both_right']],
+                  diameter_mm=32.,length_cm=120.,spacing_cm=20.,angles=[0.]*3,offset_cm=[0.]*3)
+        released=release_at(base,8,16)
+        self.assertEqual(released['drop_frame'],7)
+        self.assertTrue(released['resting'])
+        self.assertEqual(released['keys'],base['keys'])
+        a={'frames':16}
+        table=motion.timing(a,released,30.)
+        np.testing.assert_array_equal(table[7,:2],[1,1])
+        np.testing.assert_array_equal(table[8:,:2],np.zeros((8,2)))
+        goals={'LeftHand':object()}
+        with patch.object(prop_drop,'prepare') as prepare, patch.object(prop_drop,'let_go') as let_go:
+            self.assertEqual(motion.constrain(None,8,a,{'prop':released},goals),{})
+            prepare.assert_called_once()
+            let_go.assert_not_called()
+        self.assertEqual(list(goals),['LeftHand'])
+        self.assertEqual(release_at(released,None,16),base)
+        alternate=dict(base,keys=[[0,'right'],[4,'both_right'],[8,'left']])
+        replay=release_at(alternate,8,16)
+        np.testing.assert_array_equal(motion.timing({'frames':16},replay,30.),table)
+        self.assertEqual(release_at(replay,None,16),alternate)
+        self.assertFalse(release_at(base,1,16,resting=False)['resting'])
+        for bad in (-1,0,16,1.5,True):
+            with self.assertRaises(ValueError):
+                release_at(base,bad,16)
+
     def trajectory(self, kind='rifle', fps=30., spin=0.):
         self.kind = kind
         self.fps = fps

@@ -281,6 +281,8 @@ def context(prop,project,*,observations=None):
         if weights is not None:
             prop['stock_contact'] = weights
             prop.pop('shoulder',None)
+    if prop.get('manual_release'):
+        return prop  # An explicit timeline edit wins over auto-detection.
     palms,score,opened = _palms(body,hands,scale,size)
     if observations is not None:
         rows = np.asarray(observations,float)

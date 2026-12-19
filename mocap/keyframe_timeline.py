@@ -13,6 +13,7 @@ from .retarget.contact_lock import ENDS
 class Timeline(QWidget):
     seek = Signal(int)
     moved = Signal(int, int, bool)
+    weightMoved = Signal(int, int)
     contact = Signal(str)
     auditPeak = Signal(int, str)
 
@@ -23,16 +24,21 @@ class Timeline(QWidget):
         self.left = 111
         self.drag = None
         self.keys = (set(), set())
+        self.weight_keys = set()
         self.bands = []
         self.contact_plan = None
         self.audit = self._bars = None
-        self.setMinimumHeight(98)
-        self.setMaximumHeight(112)
+        self._resize_rows()
         self.setMouseTracking(True)
         self.setToolTip(L('Drag a diamond to retime a pose or a joint on this layer.',
                           'Тяните ромб, чтобы передвинуть позу или ключ одной кости на слое.'))
 
+    pivot_track = False
+
     def tracks(self, layer, role):
+        self.pivot_track=bool(layer.get('pivot'))
+        self.weight_keys={f for f,_ in layer.get('weight_keys',[])}
+        self._resize_rows()
         self.keys = ({key[0] for rows in layer['keys'].values() for key in rows},
                      {key[0] for key in layer['keys'].get(role, [])})
         self.update()
@@ -52,8 +58,17 @@ class Timeline(QWidget):
                                 (pinned, '#f7be66')]:
                 for a,b in np.flatnonzero(np.diff(np.r_[False,mask,False])).reshape(-1,2):
                     self.bands.append((i,a,b,color))
-        self.setFixedHeight(143 if self.bands else 98)
+        self._resize_rows()
         self.update()
+
+    def _weight_y(self):
+        return 113 if self.audit is not None else 108
+
+    def _bands_y(self):
+        return self._weight_y()+17 if self.weight_keys else 98
+
+    def _resize_rows(self):
+        self.setFixedHeight(self._bands_y()+(45 if self.bands else 0))
 
     def scale(self):
         return max(1, self.width()-self.left-24)/max(1, self.total-1)
@@ -67,6 +82,7 @@ class Timeline(QWidget):
     def set_audit(self, report):
         self.audit = report
         self._bars = None
+        self._resize_rows()
         self.update()
 
     def _lane(self, lane):
@@ -79,6 +95,11 @@ class Timeline(QWidget):
                     return peak
 
     def hit(self, point):
+        if self.weight_keys and abs(point.y()-self._weight_y())<=10:
+            near=min(self.weight_keys,key=lambda f:abs(self.x(f)-point.x()))
+            if abs(self.x(near)-point.x())<=7:
+                return near,2
+            return None
         lane = 0 if point.y() < self._lane(1)-11 else 1
         if abs(point.y()-self._lane(lane)) <= 10 and self.keys[lane]:
             hit = min(self.keys[lane], key=lambda k: abs(self.x(k)-point.x()))
@@ -92,8 +113,8 @@ class Timeline(QWidget):
                 self.drag = None
                 self.auditPeak.emit(peak['frame'], peak['role'])
                 return
-            if self.bands and e.position().y() >= 98:
-                self.contact.emit(ENDS[min(3, int((e.position().y()-98)//11))])
+            if self.bands and e.position().y() >= self._bands_y():
+                self.contact.emit(ENDS[min(3, int((e.position().y()-self._bands_y())//11))])
             self.drag = self.hit(e.position())
             self.seek.emit(self.drag[0] if self.drag else self.index(e.position().x()))
 
@@ -112,16 +133,24 @@ class Timeline(QWidget):
             frame, lane = self.drag
             self.drag = None
             if self.frame != frame:
-                self.moved.emit(frame, self.frame, lane == 0)
+                if lane==2:
+                    self.weightMoved.emit(frame,self.frame)
+                else:
+                    self.moved.emit(frame, self.frame, lane == 0)
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor('#101827'))
-        for i, label in enumerate([L('Layer', 'Слой'), L('Joint', 'Кость')]):
+        for i, label in enumerate([L('Layer', 'Слой'), L('Track','Ось') if self.pivot_track else L('Joint', 'Кость')]):
             h = 10 if self.audit is not None else 15
             p.fillRect(0, self._lane(i)-h, self.width(), h*2, QColor('#1a2639' if not i else '#192234'))
             p.setPen(QColor('#a1b5d1'))
             p.drawText(16, self._lane(i)+5, label)
+        if self.weight_keys:
+            y=self._weight_y()
+            p.fillRect(0,y-11,self.width(),22,QColor('#223044'))
+            p.setPen(QColor('#b7cfff'))
+            p.drawText(16,y+5,L('Weight','Вес слоя'))
         scale = self.scale()
         unit = 10**max(0, int(math.log10(58/scale)))
         step = next(s*unit for s in (1, 2, 5, 10) if s*unit*scale >= 56)
@@ -143,6 +172,11 @@ class Timeline(QWidget):
             p.setBrush(QColor('#54dabe' if not lane else '#f7be66'))
             for x in {round(self.x(k)) for k in keys}:
                 p.drawPolygon(QPolygonF([QPointF(x+dx,y+dy) for dx,dy in ((0,-6),(6,0),(0,6),(-6,0))]))
+        if self.weight_keys:
+            p.setBrush(QColor('#a59cfc'))
+            y=self._weight_y()
+            for x in {round(self.x(k)) for k in self.weight_keys}:
+                p.drawPolygon(QPolygonF([QPointF(x+dx,y+dy) for dx,dy in ((0,-5),(5,0),(0,5),(-5,0))]))
         if self.audit is not None:
             p.setPen(QColor('#b5cbe6'))
             p.drawText(16, 92, L('Audit', 'Проверка'))
@@ -160,13 +194,13 @@ class Timeline(QWidget):
                 p.fillRect(QRectF(x-width*.5,96.-h,width,h),QColor(color))
         if self.bands:
             p.setPen(QColor('#a1b5d1'))
-            p.drawText(16, 113, L('Feet  L / R', 'Стопы  Л / П'))
-            p.drawText(16, 135, L('Hands  L / R', 'Кисти  Л / П'))
+            p.drawText(16, self._bands_y()+15, L('Feet  L / R', 'Стопы  Л / П'))
+            p.drawText(16, self._bands_y()+37, L('Hands  L / R', 'Кисти  Л / П'))
             p.setPen(Qt.NoPen)
             for i,a,b,color in self.bands:
                 left = self.x(a) - min(4., scale*.5)
                 end = self.x(b-1) + min(4., scale*.5)
-                p.fillRect(QRectF(left, 100+i*11, max(1., end-left), 7), QColor(color))
+                p.fillRect(QRectF(left, self._bands_y()+2+i*11, max(1., end-left), 7), QColor(color))
         x = self.x(self.frame)
         p.setPen(QPen(QColor('#6fb6ff'), 1.5))
         p.drawLine(QPointF(x, 21), QPointF(x, self.height()))

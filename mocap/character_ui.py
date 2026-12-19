@@ -407,7 +407,10 @@ class CharacterWorkspace:
                 self.progress.setRange(0,100)
                 self.progress.setValue(100)
                 self.update_readiness()
-                from .prop_capture import ready
+                if job.get('editor')=='keyframes':
+                    from .keyframe_ui import ready
+                else:
+                    from .prop_capture import ready
                 ready(self,job)
                 return
             if mode=='inspect_fbx':

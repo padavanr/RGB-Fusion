@@ -7,10 +7,10 @@ from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame,
-    QHBoxLayout, QInputDialog, QLabel, QListWidget, QMessageBox, QPushButton, QSlider, QSpinBox,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QSpinBox,
     QVBoxLayout)
 
 from .keyframe_timeline import Timeline
@@ -18,7 +18,8 @@ from .keyframe_view import KeyframeView
 from .language import localized as L
 from .preview_data import FrameArray
 from .retarget import animation_layers as layers
-from .retarget import contact_lock
+from .retarget import contact_lock, pivot_layers
+from .retarget.layer_weight import enabled as layer_enabled, weighted_layers, weight_at
 from .retarget.file_paths import io_path
 from .storage import atomic_json
 
@@ -121,7 +122,10 @@ def _shortcut_guide(owner):
         (L('Alt + RMB', 'Alt + ПКМ'), L('Dolly', 'Приблизить или отдалить')),
         ('F    /    A', L('Frame selection  /  Frame all', 'К выбору  /  Вписать всё'))])
     panel(L('POSES AND TIME', 'ПОЗЫ И ВРЕМЯ'), [
-        ('S', L('Key a full pose', 'Поставить ключ позы')),
+        ('S', L('Set an animation key', 'Поставить ключ анимации')),
+        ('1 / 2', L('Copy pose / Paste pose on selected layer', 'Копировать позу / Вставить позу в выбранный слой')),
+        ('3', L('Delete pose keys on selected layer at this frame', 'Удалить ключи позы выбранного слоя на этом кадре')),
+        ('4', L('Key layer weight at 0%', 'Поставить ключ веса слоя 0%')),
         ('K    /    Delete', L('Key joint  /  Remove joint key', 'Ключ кости  /  Удалить ключ')),
         ('Shift + W', L('Key translation', 'Ключ перемещения')),
         ('Shift + E', L('Key rotation', 'Ключ поворота')),
@@ -216,6 +220,7 @@ class KeyframeEditor(QDialog):
         self.locks = self.profile['contacts']
         self.protected = False
         self.tool = 'rotate'
+        self.advanced_mode = self.standalone
         self._drag = self._repeat = None
         self._pulse_pair = None
         if not self.profile['layers']:
@@ -245,6 +250,8 @@ class KeyframeEditor(QDialog):
 
     @property
     def channel(self):
+        if self.layer.get('pivot'):
+            return pivot_layers.MOVE if self.tool=='translate' else pivot_layers.TURN
         if self.ik.isChecked() and self.role == 'Hips':
             return 'Root'
         return self.role+'IK' if self.ik.isChecked() and self.role in contact_lock.ENDS else self.role
@@ -261,6 +268,9 @@ class KeyframeEditor(QDialog):
                                L('Motion library for animations without video',
                                  'Библиотека движений для анимации без видео'))
         self.motions.setEnabled(self.standalone)
+        self.advanced = _button(line,L('Advanced','Дополнительно'),self.toggle_advanced)
+        self.advanced.setCheckable(True)
+        self.advanced.setChecked(self.advanced_mode)
         self.audit = _button(line, L('Motion Audit…','Проверка…'), self.audit_motion,
                              L('Review peaks and compare Pulse smoothing',
                                'Проверить пики и сравнить варианты сглаживания Pulse'), 'tool')
@@ -285,7 +295,7 @@ class KeyframeEditor(QDialog):
             button.setCheckable(True)
             self.tools[tool] = button
         self.ik = self.tools['translate']
-        _label(locks, '    CONTACT LOCK', 'section')
+        self.contact_label = _label(locks, L('    CONTACT LOCK','    КОНТАКТЫ'), 'section')
         self.feet = QCheckBox(L('Feet', 'Стопы'))
         self.grip = QCheckBox(L('Grip', 'Хват'))
         self.grip.setEnabled(self.has_handle)
@@ -294,7 +304,7 @@ class KeyframeEditor(QDialog):
             locks.addWidget(box)
             box.toggled.connect(lambda enabled, k=key: self.switch(k, enabled))
         locks.addStretch()
-        _button(locks, L('Pin / release…', 'Закрепить / отпустить…'), self.edit_contact)
+        self.pin_contact = _button(locks, L('Pin / release…', 'Закрепить / отпустить…'), self.edit_contact)
         self.view = KeyframeView(self)
         self.view.selected.connect(self.select)
         self.view.manipulatorPressed.connect(self.pause)
@@ -302,6 +312,7 @@ class KeyframeEditor(QDialog):
         self.view.dragCancelled.connect(self.undo_drag)
         self.view.dragFinished.connect(self.end_drag)
         self.view.dragged.connect(self.rotate)
+        self.view.pivotPicked.connect(self.set_picked_pivot)
         self.view.planeDragged.connect(lambda delta: self.rotate(self.view.SCREEN, delta))
         stage.addWidget(self.view, 1)
         tools = _row(stage)
@@ -340,7 +351,7 @@ class KeyframeEditor(QDialog):
             stage.setSpacing(3)
         top = _row(controls)
         _label(top, L('LAYERS', 'СЛОИ'), 'section', 1)
-        _button(top, '+', self.add, L('Add layer', 'Добавить слой'))
+        _button(top, L('+ Layer','+ Слой'), self.add, L('Add layer', 'Добавить слой'))
         self.up = _button(top, '↑', lambda: self.reorder(-1), L('Move up', 'Поднять слой'))
         self.down = _button(top, '↓', lambda: self.reorder(1), L('Move down', 'Опустить слой'))
         self.remove = _button(top, '−', self.delete, L('Delete layer', 'Удалить слой'))
@@ -350,19 +361,36 @@ class KeyframeEditor(QDialog):
         self.listing.currentRowChanged.connect(self.choose)
         self.listing.itemDoubleClicked.connect(self.rename)
         controls.addWidget(self.listing, 1)
+        pivots=_row(controls)
+        self.pivot_edit = _button(pivots, L('IK Pivot +', 'IK-пивот +'), self.edit_pivot,
+                        L('Add a correction layer that moves a point on a hand, foot, or held prop.',
+                          'Добавить слой для правки точки на кисти, стопе или удерживаемом предмете.'), 'tool')
+        self.pivot_pick = _button(pivots, L('Pick on prop','Точка на модели'), self.toggle_pivot_pick,
+                           L('Click the visible prop surface to place the pivot',
+                             'Кликни по поверхности реквизита, чтобы поставить пивот'), 'tool')
+        self.pivot_pick.setCheckable(True)
         mix = _row(controls)
         self.mute = QCheckBox(L('Mute', 'Выкл.'))
         self.mute.toggled.connect(self.toggle)
         mix.addWidget(self.mute)
         self.weight = QSlider(Qt.Horizontal)
         self.weight.setRange(0, 100)
-        self.weight.setToolTip(L('Layer weight', 'Вес слоя'))
+        self.weight.setToolTip(L('Layer weight. With weight keys, the slider edits the current frame.',
+                                 'Вес слоя. С ключами веса ползунок меняет текущий кадр.'))
         self.weight.sliderPressed.connect(self.record)
         self.weight.sliderReleased.connect(self.finish_blend)
         self.weight.valueChanged.connect(self.blend)
         mix.addWidget(self.weight, 1)
         self.percent = _label(mix, '100 %')
         self.percent.setMinimumWidth(46)
+        envelope = _row(controls)
+        _button(envelope, '0%', lambda: self.set_weight_key(0), L('Key 0% on this frame (4)','Ключ 0% на этом кадре (4)'))
+        self.weight_key = _button(envelope, L('Key weight','Ключ веса'), self.set_weight_key)
+        self.weight_key.setCheckable(True)
+        _button(envelope, '100%', lambda: self.set_weight_key(100), L('Key 100% on this frame','Ключ 100% на этом кадре'))
+        self.weight_erase = _button(envelope, '×', self.erase_weight_key, L('Delete weight key here','Удалить ключ веса на этом кадре'))
+        self.detail_widgets=[self.audit,self.contact_label,self.feet,self.grip,self.pin_contact,
+                             self.up,self.down,self.remove,self.motions]
         transition = _row(controls)
         self.neural = _button(transition, L('Neural transition', 'Нейропереход'), self.generate,
                 L('Generate a separate layer between two or more keyed poses',
@@ -379,9 +407,10 @@ class KeyframeEditor(QDialog):
                                   'Добавить перенос веса, подъём стопы, упреждение и инерцию'))
         self.physics.toggled.connect(self.transition_options)
         transition.addWidget(self.physics)
+        self.detail_widgets += [self.neural,self.physics]
         if self.standalone:
             steps = _row(controls)
-            _label(steps, L('Steps', 'Шаги'), 'section')
+            steps_label = _label(steps, L('Steps', 'Шаги'), 'section')
             self.locomotion = QComboBox()
             self._draft_steps = 'auto'
             for mode, text in [('auto', L('Auto', 'Авто')), ('walk', L('Walk', 'Ходьба')),
@@ -394,14 +423,16 @@ class KeyframeEditor(QDialog):
                 '«Авто» выбирает ходьбу или бег по расстоянию и времени. Смена режима пересчитывает переход.'))
             steps.addWidget(self.locomotion, 1)
             self.gait_status = _label(steps, '', 'section')
+            self.detail_widgets += [steps_label,self.locomotion,self.gait_status]
             self.locomotion.currentIndexChanged.connect(self.transition_options)
         self.axis_title = _label(controls, '', 'section')
         self.local = QCheckBox(L('Local edit  ·  ± 0.3 s', 'Локальная правка  ·  ± 0,3 с'))
         self.local.setToolTip(L('Add zero keys around the first edit on each channel',
                                 'При первой правке кости поставить нулевые ключи по краям интервала'))
-        self.local.setChecked(not self.standalone)
+        self.local.setChecked(False)
         if not self.standalone:
             controls.addWidget(self.local)
+            self.detail_widgets.append(self.local)
         self.bone = QComboBox()
         for role in ['Root']+[r for r in self.roles if r!='Root']:
             name = self.anchors['names'][self.anchors['roles'][role]]
@@ -409,6 +440,7 @@ class KeyframeEditor(QDialog):
             self.bone.setItemData(self.bone.count()-1, name, Qt.ToolTipRole)
         self.bone.currentIndexChanged.connect(lambda _: self.select(self.bone.currentData()))
         controls.addWidget(self.bone)
+        self.detail_widgets.append(self.axis_title)
         self.axes = []
         for i, color in enumerate(('#ff858d', '#72e1a3', '#7db6ff')):
             line = _row(controls)
@@ -421,16 +453,18 @@ class KeyframeEditor(QDialog):
             spin.valueChanged.connect(lambda val, axis=i: self.changed(axis, val))
             self.axes.append(spin)
             line.addWidget(spin, 1)
-            _button(line, '↺', lambda i=i: self.changed(i, 0.), L('Zero axis','Обнулить ось'))
+            zero=_button(line, '↺', lambda i=i: self.changed(i, 0.), L('Zero axis','Обнулить ось'))
+            self.detail_widgets.extend((lab,spin,zero))
         line = _row(controls)
-        _button(line, L('Key joint', 'Ключ кости'), self.key_joint, 'K')
+        self.key_selected = _button(line, L('Key joint', 'Ключ кости'), self.key_joint, 'K')
         self.erase = _button(line, L('Delete key', 'Удалить ключ'), self.erase_key, 'Del')
         line = _row(controls)
-        _button(line, L('Copy pose', 'Копировать позу'), self.copy_pose)
-        self.paste = _button(line, L('Paste pose', 'Вставить позу'), self.paste_pose)
+        self.copy = _button(line, L('Copy pose', 'Копировать позу'), self.copy_pose, '1')
+        self.paste = _button(line, L('Paste pose', 'Вставить позу'), self.paste_pose, '2')
         self.paste.setEnabled(False)
-        _button(controls, L('◆   Key pose     S', '◆   Ключ позы     S'), self.key_pose,
-                L('Key all joints on this layer', 'Поставить ключи для всех костей текущего слоя'), 'main')
+        self.detail_widgets += [self.copy,self.paste,self.key_selected,self.erase]
+        self.key_all = _button(controls, L('Set Key', 'Поставить ключ'), self.key_button,
+                L('Set an animation key (S)', 'Поставить ключ анимации (S)'), 'main')
         transport = _row(root)
         _label(transport, f'{self.fps:g} FPS     /     {self.n/self.fps:.2f} s', 'section')
         transport.addStretch()
@@ -450,9 +484,18 @@ class KeyframeEditor(QDialog):
         self.timeline = Timeline(self.n)
         self.timeline.seek.connect(self.seek)
         self.timeline.moved.connect(self.move_keys)
+        self.timeline.weightMoved.connect(self.move_weight_key)
         self.timeline.contact.connect(self.select)
         self.timeline.auditPeak.connect(self.go_to_peak)
         root.addWidget(self.timeline)
+        for editor in self.findChildren(QLineEdit):
+            editor.installEventFilter(self)
+        for key, action in [('1', self.copy_pose), ('2', self.paste_pose),
+                            ('3', self.erase_layer_pose_keys), ('4', lambda: self.set_weight_key(0))]:
+            for binding in [key, 'Num+'+key]:
+                shortcut = QShortcut(QKeySequence(binding), self)
+                shortcut.setAutoRepeat(False)
+                shortcut.activated.connect(lambda action=action: action() if self.view.last is None else None)
         layout_keys = dict(zip('QWEGFAKSVZY,.', 'ЙЦУПАФЛЫМЯНБЮ'))
         for key, slot in [('Ctrl+Z', self.undo.click), ('Ctrl+Y', self.redo.click), ('Ctrl+S', self.save),
                           ('F1', self.show_shortcuts),
@@ -461,7 +504,7 @@ class KeyframeEditor(QDialog):
                           ('Alt+V', self.run), ('Alt+Shift+V', lambda: self.seek(0)),
                           (',', lambda: self.skip(-1)), ('.', lambda: self.skip(1)),
                           ('Alt+,', lambda: self.seek(self.frame-1)), ('Alt+.', lambda: self.seek(self.frame+1)),
-                          ('Space', self.run), ('K', self.key_joint), ('S', self.key_pose),
+                          ('Space', self.run), ('K', self.key_joint), ('S', self.key_button),
                           ('Q', lambda: self.set_tool('select')), ('W', lambda: self.set_tool('translate')),
                           ('E', lambda: self.set_tool('rotate')), ('G', self.repeat_transform),
                           ('F', self.view.frame_selected), ('A', self.view.fit),
@@ -473,6 +516,29 @@ class KeyframeEditor(QDialog):
             for binding in [key, prefix+sep+russian] if russian else [key]:
                 shortcut = QShortcut(QKeySequence(binding), self)
                 shortcut.activated.connect(lambda action=slot: action() if self.view.last is None else None)
+
+    def eventFilter(self, watched, event):
+        if (isinstance(watched, QLineEdit) and event.type() == QEvent.ShortcutOverride
+                and event.key() in (Qt.Key_1, Qt.Key_2, Qt.Key_3, Qt.Key_4)
+                and event.modifiers() in (Qt.NoModifier, Qt.KeypadModifier)):
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
+
+    def toggle_advanced(self):
+        self.advanced_mode=self.advanced.isChecked()
+        self.sync()
+
+    def key_button(self):
+        if self.advanced_mode or self.standalone or self.layer.get('pivot'):
+            self.key_pose()
+            return
+        current=self.layer['keys']
+        edited={r:layers.value(self.layer,r,self.frame) for r in current if current[r]}
+        if edited:
+            self.key_pose(edited)
+        else:
+            self.key_joint()
 
     def show_shortcuts(self):
         self.pause()
@@ -493,6 +559,11 @@ class KeyframeEditor(QDialog):
 
     def transition(self, source, dynamics, mode='off'):
         from .keyframe_motion import generate
+        if source.get('weight_keys'):
+            # Bake the generator at full strength. The linked layer follows
+            # the source envelope at playback, without double attenuation.
+            source={k:v for k,v in source.items() if k!='weight_keys'}
+            source['weight']=1.
         result = generate(source, self.fps)
         gaits = []
         if dynamics:
@@ -551,7 +622,15 @@ class KeyframeEditor(QDialog):
                 self._rebuild(stack[i-1], layer)
         self.sync()
 
+    def invalidate_pivots(self):
+        present=any(layer.get('pivot') or layer.get('weight_keys') for layer in self.profile['layers'])
+        if present or self.anchors.get('_pivot_editor'):
+            for key in ('_fall','_release_blend','_prop_control','_pivot_limit'):
+                self.anchors.pop(key,None)
+        self.anchors['_pivot_editor']=present
+
     def edited(self):
+        self.invalidate_pivots()
         # A manual edit to the generated track makes it independent. Never
         # overwrite the animator's work on a later change to the original.
         if self.layer.pop('follows_previous', None):
@@ -640,7 +719,7 @@ class KeyframeEditor(QDialog):
         plan = contact_lock.plan(self.anchors, self.locks)
         if self.standalone:
             plan = contact_lock.gait_bands(plan, self.profile, self.n)
-            self.track_steps.setVisible(any(l.get('gaits') and l['weight'] and not l['mute']
+            self.track_steps.setVisible(any(l.get('gaits') and layer_enabled(l)
                                             for l in self.profile['layers']))
             gaits = (self.linked_transition() or {}).get('gaits', ())
             labels = [self.locomotion.itemText(self.locomotion.findData(g)) for g in dict.fromkeys(gaits)]
@@ -655,6 +734,7 @@ class KeyframeEditor(QDialog):
         self.timeline.contacts(plan)
 
     def sync(self):
+        self.invalidate_pivots()
         self.sync_tools()
         _silent(self.feet, 'setChecked', self.locks['feet'])
         prop = self.profile.get('prop')
@@ -675,10 +755,9 @@ class KeyframeEditor(QDialog):
         self.listing.setCurrentRow(self.idx)
         self.listing.blockSignals(False)
         _silent(self.mute, 'setChecked', self.layer['mute'])
-        _silent(self.weight, 'setValue', round(self.layer['weight']*100))
-        self.percent.setText(f"{self.layer['weight']:.0%}")
+        self.update_weight_controls(self.frame)
         linked = self.linked_transition()
-        self.auto_transition.setVisible(self.standalone and len(self.profile['layers']) == 1)
+        self.auto_transition.setVisible(self.advanced_mode and self.standalone and len(self.profile['layers']) == 1)
         if linked:
             _silent(self.physics, 'setChecked', linked.get('dynamics', False))
         if self.standalone:
@@ -686,6 +765,15 @@ class KeyframeEditor(QDialog):
             _silent(self.locomotion, 'setCurrentIndex', self.locomotion.findData(mode))
             self.locomotion.setEnabled(self.physics.isChecked())
         self.contact_bands()
+        pivot = self.layer.get('pivot')
+        self.pivot_edit.setText(L('Edit IK Pivot…','Настроить IK-пивот…') if pivot else L('IK Pivot +','IK-пивот +'))
+        for control in self.detail_widgets:
+            control.setVisible(self.advanced_mode)
+        self.motions.setVisible(self.advanced_mode and self.standalone)
+        self.bone.setVisible(self.advanced_mode and not pivot)
+        self.pivot_edit.setVisible(self.advanced_mode or bool(pivot))
+        self.key_selected.setText(L('Key track','Ключ дорожки') if pivot else L('Key joint','Ключ кости'))
+        self.neural.setEnabled(not pivot)
         self.neural.setText(L('Rebuild transition', 'Пересчитать переход') if linked else
                             L('Neural transition', 'Нейропереход'))
         self.select(self.role)
@@ -713,6 +801,7 @@ class KeyframeEditor(QDialog):
     def choose(self, idx):
         if idx >= 0:
             self.idx = idx
+            self.view.set_pivot_pick(False)
             self.sync()
 
     def sync_tools(self):
@@ -735,8 +824,11 @@ class KeyframeEditor(QDialog):
             return
         self.role = role
         _silent(self.bone, 'setCurrentIndex', self.bone.findData(role))
-        linear = self.channel == 'Root' or self.channel in contact_lock.IK
-        self.axis_title.setText(L('ROOT  /  WORLD AXES', 'ROOT  /  МИРОВЫЕ ОСИ') if self.channel == 'Root'
+        linear = self.channel == 'Root' or self.channel in contact_lock.IK or self.channel==pivot_layers.MOVE
+        pivot = self.layer.get('pivot')
+        self.axis_title.setText((L('PIVOT POSITION / WORLD AXES','ПИВОТ: ПОЗИЦИЯ / МИРОВЫЕ ОСИ') if linear
+                                 else L('PIVOT ROTATION / WORLD AXES','ПИВОТ: ВРАЩЕНИЕ / МИРОВЫЕ ОСИ')) if pivot
+                                else L('ROOT  /  WORLD AXES', 'ROOT  /  МИРОВЫЕ ОСИ') if self.channel == 'Root'
                                 else L('POSITION  /  WORLD AXES', 'СМЕЩЕНИЕ  /  МИРОВЫЕ ОСИ') if linear
                                 else L('JOINT  /  LOCAL AXES', 'КОСТЬ  /  ЛОКАЛЬНЫЕ ОСИ'))
         for axis in self.axes:
@@ -750,6 +842,7 @@ class KeyframeEditor(QDialog):
     def show_frame(self, frame):
         self.frame = frame
         _silent(self.counter, 'setValue', frame+1)
+        self.update_weight_controls(frame)
         self.timeline.frame = frame
         self.timeline.update()
         self.erase.setEnabled(frame in self.timeline.keys[1])
@@ -770,6 +863,21 @@ class KeyframeEditor(QDialog):
             if self.role in contact_lock.HANDS and prop['motion'] in ('follow','video'):
                 self.protected = False
         self.protected = self.protected or finger
+        pivot = self.layer.get('pivot')
+        pivot_point = None
+        if pivot:
+            target=pivot['target']
+            pivot_point=pivot_layers.world_point(pivot,pose,self.anchors,prop,frame)
+            self.protected=(pivot_point is None or
+                            target in pivot_layers.protected_hands(self.anchors,self.profile,frame) or
+                            any(a<=frame<b and m is not None
+                                for a,b,m in self.locks['edits'].get(target,())))
+        self.view.pivot_point = pivot_point
+        picking=bool(pivot and pivot['target']=='Prop' and pivot_point is not None)
+        self.pivot_pick.setVisible(picking)
+        if not picking and self.view.picking_pivot:
+            self.view.set_pivot_pick(False)
+        _silent(self.pivot_pick,'setChecked',self.view.picking_pivot)
         self.view.set_editable(not self.protected)
         for editor, value in zip(self.axes, layers.value(self.layer, self.channel, frame)):
             _silent(editor, 'setValue', value)
@@ -792,7 +900,27 @@ class KeyframeEditor(QDialog):
             i = self.anchors['roles'][role]
             actual = pose[i, :3] @ self.anchors['bind'][i, :, 3]
             residual = max(residual, np.linalg.norm(actual-point)*1000)
-        if residual > 3.:
+        if pivot:
+            if self.view.picking_pivot:
+                msg=L('Click a point on the prop • Right click cancels',
+                      'Кликни по точке на предмете • правая кнопка отменяет')
+            elif pivot_point is None:
+                msg=L('This pivot needs a supported prop still held in the hand.',
+                      'Этот пивот доступен, пока поддерживаемый предмет удерживается рукой.')
+            elif self.protected:
+                msg=L('This point is pinned. Release the contact or use a Prop pivot for a grip.',
+                      'Точка закреплена. Освободи контакт или используй пивот предмета для хвата.')
+            elif self.layer['mute'] or not self.active_weight():
+                msg=L('The selected layer is muted.', 'Слой выключен.')
+            elif pivot['target']=='Prop' and self.anchors.get('_pivot_limit',1.) < .999:
+                msg=L('Prop movement limited to keep the grip in reach.',
+                      'Ход предмета ограничен, чтобы сохранить хват.')
+            elif residual > 3.:
+                msg=L('IK target is out of reach by ','Цель IK вне досягаемости на ')+f'{residual:.1f} mm'
+            else:
+                msg=L('W Move pivot • E Rotate around pivot • K Key current track',
+                      'W двигать пивот • E вращать вокруг пивота • K поставить ключ')
+        elif residual > 3.:
             msg = L('IK  ·  Target out of reach by ', 'IK  ·  Цель недостижима на ')+f'{residual:.1f} '+L('mm','мм')
         elif prop and self.protected and (finger or self.role in contact_lock.HANDS):
             msg = L('Prop controls this grip. Change hands in Props.',
@@ -804,7 +932,7 @@ class KeyframeEditor(QDialog):
             msg = L('Foot planted. Use Full Body IK to move it.', 'Стопа на опоре. Для перемещения включите Full Body IK.')
         elif self.protected:
             msg = L('Pinned. Release this interval to move the joint.', 'Сустав закреплён. Освободите интервал для правки.')
-        elif self.layer['mute'] or not self.layer['weight']:
+        elif self.layer['mute'] or not self.active_weight():
             msg = L('The selected layer is muted.', 'Выбранный слой отключён.')
         elif self.tool == 'select':
             msg = L('Pick a joint   ·   W Move   ·   E Rotate   ·   F Focus',
@@ -829,6 +957,10 @@ class KeyframeEditor(QDialog):
         self.notice.setText(msg)
 
     def ring_direction(self, axis):
+        if self.layer.get('pivot'):
+            e=np.asarray(layers.value(self.layer,pivot_layers.TURN,self.frame))
+            basis=Rotation.from_euler('xyz',e*(self.active_weight() or 1.),degrees=True)
+            return basis.inv().apply(np.eye(3)[axis])
         # Recover the visible ring in the active layer's local basis.
         # The preview also includes later layers and contact IK. Cancel
         # inherited motion using the actual parent in the skin palette.
@@ -839,9 +971,10 @@ class KeyframeEditor(QDialog):
         basis = raw[i, :3, :3] @ w.bind[i, :3, :3]
         if parent >= 0:
             basis = w.pose[parent, :3, :3] @ np.linalg.solve(raw[parent, :3, :3], basis)
-        for layer in self.profile['layers'][:self.idx+1]:
-            if not layer['mute'] and layer['weight'] and self.role in layer['keys']:
-                angles = np.asarray(layers.value(layer, self.role, self.frame))*layer['weight']
+        for layer in list(weighted_layers(self.profile))[:self.idx+1]:
+            mix=weight_at(layer,self.frame)
+            if not layer['mute'] and mix and self.role in layer['keys']:
+                angles = np.asarray(layers.value(layer, self.role, self.frame))*mix
                 basis = basis @ Rotation.from_euler('xyz', angles, degrees=True).as_matrix()
         direction = np.linalg.solve(basis, w.world[i, :3, axis])
         direction /= np.linalg.norm(direction)
@@ -895,7 +1028,7 @@ class KeyframeEditor(QDialog):
         self.show_frame(max(0, min(self.n-1, frame)))
 
     def skip(self, direction):
-        keys = sorted(self.timeline.keys[0], reverse=direction < 0)
+        keys = sorted(self.timeline.keys[0] | self.timeline.weight_keys, reverse=direction < 0)
         if keys:
             self.seek(next((k for k in keys if (k-self.frame)*direction > 0), keys[0]))
 
@@ -915,6 +1048,39 @@ class KeyframeEditor(QDialog):
         frame = int((time.monotonic()-self.start)*self.fps) % self.n
         if frame != self.frame:
             self.show_frame(frame)
+
+    def toggle_pivot_pick(self):
+        self.pause()
+        self.view.set_pivot_pick(self.pivot_pick.isChecked())
+        self.show_frame(self.frame)
+
+    def set_picked_pivot(self, xyz):
+        if xyz is not None:
+            pivot=self.layer.get('pivot')
+            if not pivot or pivot['target']!='Prop':
+                return
+            self.record()
+            self.layer['pivot']=dict(pivot,offset_cm=np.clip(np.round(xyz,2),-500.,500.).tolist())
+        self.view.set_pivot_pick(False)
+        self.sync()
+
+    def edit_pivot(self):
+        from .keyframe_pivot import configure
+        self.pause()
+        old=self.layer.get('pivot')
+        settings=configure(self,self.profile.get('prop'),self.roles,self.role,old)
+        if settings is None or settings==old:
+            return
+        self.record()
+        if old is not None:
+            self.layer['pivot']=settings
+        else:
+            self.idx += 2 if self.follow() else 1
+            layer=_layer(L('IK Pivot','IK-пивот'))
+            layer['pivot']=settings
+            self.profile['layers'].insert(self.idx,layer)
+        self.tool='translate'
+        self.sync()
 
     def add(self):
         self.record()
@@ -961,15 +1127,69 @@ class KeyframeEditor(QDialog):
             self._pulse_pair = pair
             self.timeline.set_audit(pair[1] if checked else pair[2])
 
+    def active_weight(self):
+        return weight_at(list(weighted_layers(self.profile))[self.idx],self.frame)
+
+    def update_weight_controls(self, frame):
+        amount=weight_at(self.layer,frame)
+        _silent(self.weight,'setValue',round(100*amount))
+        self.percent.setText(f'{amount:.0%}')
+        keyed=any(f==frame for f,_ in self.layer.get('weight_keys',[]))
+        _silent(self.weight_key,'setChecked',keyed)
+        self.weight_erase.setEnabled(keyed)
+
+    def put_weight(self, frame, value):
+        old=self.layer.get('weight_keys',[])
+        keys=[row for row in old if row[0]!=frame]
+        if value is not None:
+            keys.append([int(frame),float(value)])
+        if keys:
+            self.layer['weight_keys']=sorted(keys)
+        else:
+            self.layer.pop('weight_keys',None)
+
+    def set_weight_key(self, percent=None):
+        value=weight_at(self.layer,self.frame) if percent is None else float(percent)/100.
+        self.record()
+        was_animated=bool(self.layer.get('weight_keys'))
+        self.put_weight(self.frame,value)
+        self.invalidate_pivots()
+        if not was_animated:
+            self.update_transition()
+        self.refresh()
+
+    def erase_weight_key(self):
+        if not any(f==self.frame for f,_ in self.layer.get('weight_keys',[])):
+            return
+        self.record()
+        self.put_weight(self.frame,None)
+        self.invalidate_pivots()
+        if not self.layer.get('weight_keys'):
+            self.update_transition()
+        self.refresh()
+
+    def move_weight_key(self, before, after):
+        keys=dict(self.layer.get('weight_keys',[]))
+        if before not in keys or after in keys or not 0<=after<self.n:
+            return
+        self.record()
+        self.put_weight(before,None)
+        self.put_weight(after,keys[before])
+        self.invalidate_pivots()
+        self.refresh()
+
     def blend(self, percent):
         if not self.weight.isSliderDown():
             self.record()
-        self.layer['weight'] = percent*.01
-        self.update_transition()
-        self.percent.setText(f'{percent}%')
+        if self.layer.get('weight_keys'):
+            self.put_weight(self.frame,percent/100.)
+        else:
+            self.layer['weight'] = percent*.01
+            self.update_transition()
+        self.invalidate_pivots()
         if self.standalone and not self.weight.isSliderDown():
             self.contact_bands()
-        self.show_frame(self.frame)
+        self.refresh()
 
     def finish_blend(self):
         if self.standalone:
@@ -1008,7 +1228,7 @@ class KeyframeEditor(QDialog):
             else:
                 self._drag_delta += amount
                 start, direction, total = self._drag_start, self._drag_direction, self._drag_delta
-            xyz = _turn_key(start, direction, self.layer['weight'] or 1., xyz, total, amount)
+            xyz = _turn_key(start, direction, self.active_weight() or 1., xyz, total, amount)
         elif axis == self.view.SCREEN:
             value = np.clip(np.asarray(xyz)+amount, -1.e6, 1.e6)
             if self._drag is not None:
@@ -1023,6 +1243,13 @@ class KeyframeEditor(QDialog):
         self.edited()
 
     def key_transform(self, linear):
+        if self.layer.get('pivot'):
+            if not self.protected:
+                self.record()
+                channel=pivot_layers.MOVE if linear else pivot_layers.TURN
+                self.put(channel,layers.value(self.layer,channel,self.frame))
+                self.edited()
+            return
         if linear:
             if self.role in ('Hips', 'Root'):
                 channel = 'Root'
@@ -1038,6 +1265,8 @@ class KeyframeEditor(QDialog):
         self.edited()
 
     def key_joint(self):
+        if self.layer.get('pivot') and self.protected:
+            return
         self.record()
         self.put(self.channel, layers.value(self.layer, self.channel, self.frame))
         self.edited()
@@ -1048,7 +1277,19 @@ class KeyframeEditor(QDialog):
             _track(self.layer, self.channel, self.frame, None)
             self.edited()
 
+    def erase_layer_pose_keys(self):
+        channels = [r for r, keys in self.layer['keys'].items()
+                    if any(key[0] == self.frame for key in keys)]
+        if not channels or (self.layer.get('pivot') and self.protected):
+            return
+        self.record()
+        for channel in channels:
+            _track(self.layer, channel, self.frame, None)
+        self.edited()
+
     def pose(self):
+        if self.layer.get('pivot'):
+            return {r:layers.value(self.layer,r,self.frame) for r in pivot_layers.CHANNELS}
         extra = [r for r in contact_lock.IK if self.ik.isChecked() or r in self.layer['keys']]
         return {r: layers.value(self.layer, r, self.frame) for r in self.roles+extra}
 
@@ -1057,13 +1298,23 @@ class KeyframeEditor(QDialog):
         self.paste.setEnabled(True)
 
     def paste_pose(self):
-        self.key_pose(self.clipboard)
+        if self.clipboard:
+            self.key_pose(self.clipboard)
 
     def key_pose(self, data=None):
+        pivot=self.layer.get('pivot')
+        if pivot and self.protected:
+            return
+        entries={r:xyz for r,xyz in (data or self.pose()).items()
+                 if (r in pivot_layers.CHANNELS)==bool(pivot)}
+        if not entries:
+            return
         self.record()
-        for role, xyz in (data or self.pose()).items():
+        for role, xyz in entries.items():
             self.put(role, xyz)
         self.edited()
+        if pivot:
+            return
         if self.auto_transition.isChecked() and len(self.profile['layers']) == 1:
             # Do not treat a drag or isolated joint key as a second pose.
             keys = self.layer['keys']
@@ -1089,6 +1340,8 @@ class KeyframeEditor(QDialog):
         self.edited()
 
     def generate(self, *, automatic=False):
+        if self.layer.get('pivot'):
+            return
         self.pause()
         try:
             source = self.idx-1 if self.idx and self.layer.get('follows_previous') else self.idx

@@ -234,7 +234,11 @@ def auto_profile(morphs, existing=None):
     for channel in CHANNELS:
         if channel in mapped:
             continue
-        if channel in candidates:
+        combined_jaw = index.get("merged_open_mouth") if kind and channel=="jawOpen" else None
+        if combined_jaw and "jawOpen" not in names:
+            # Reallusion's optional baked shape includes the jaw-bone contribution.
+            targets = [combined_jaw]
+        elif channel in candidates:
             targets = candidates[channel]
             if len(targets) != 1:
                 continue

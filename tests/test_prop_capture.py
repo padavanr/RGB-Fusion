@@ -178,7 +178,7 @@ class PropCaptureTests(unittest.TestCase):
             with self.subTest(value=invalid),self.assertRaises(ValueError):
                 prop_motion.validate(dict(self.prop,grip_solver=invalid),60)
 
-    def test_sidebar_and_menu_open_only_props(self):
+    def test_props_do_not_open_the_separate_animation_editor(self):
         w = self.w
         menu = QMenu(w)
         w.open_actions = [menu.addAction('New'),menu.addAction('Open')]
@@ -189,13 +189,17 @@ class PropCaptureTests(unittest.TestCase):
         class CaptureMenu(QMenu):
             def exec(self, position):
                 next(a for a in self.actions() if a.text()==w.fusion_props.text()).trigger()
-        with patch.dict(sys.modules,{'mocap.keyframe_ui':None,'mocap.keyframe_editor':None}), \
+        with patch.dict(sys.modules,{'mocap.keyframe_editor':None}), \
+                patch('mocap.keyframe_ui.open_capture') as keyframes, \
                 patch.object(QMessageBox,'warning') as warn, patch.object(prop_ui,'edit') as edit:
             fusion_ui.build_sidebar(w,QVBoxLayout(w),menu)
             w.fusion_props.click()
             with patch('mocap.character_ui.QMenu',CaptureMenu):
                 CharacterWorkspace.character_menu(w,'character:1',QPoint())
             warn.assert_not_called()
+            keyframes.assert_not_called()
+            w.fusion_keyframes.click()
+            keyframes.assert_called_once_with(w)
             self.assertEqual(edit.call_count,2)
             editor = edit.call_args.args[0]
             self.assertEqual(editor.frame,15)

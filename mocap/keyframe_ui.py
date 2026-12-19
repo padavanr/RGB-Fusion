@@ -10,6 +10,7 @@ from .language import localized as L
 from .retarget import animation_layers as layers
 from .retarget.layer_profile import read_data, read_profile
 from .storage import atomic_json
+from .retarget.file_paths import io_path
 
 FILTER = 'Fusion Keyframes (*.fusionkeys)'
 
@@ -76,13 +77,61 @@ def _new(w, c, existing=False, path=None):
                                fps=fps, **data))
 
 
+def editable_capture(c):
+    return bool(c and c.get('kind')=='mixamo' and c.get('animation')
+                and c.get('takes') and not c.get('needs_retarget'))
+
+
+def capture_options(w):
+    c=w.selected_character()
+    candidates=[c] if c is not None else w.characters
+    return [(owner,i,take) for owner in candidates if editable_capture(owner)
+            for i,take in enumerate(owner['takes'])]
+
+
 def _capture(w, c, take):
     folder = w.character_path(c['animation']+'/'+take['folder'])
-    if (folder/'animation-anchors.json').is_file():
+    if Path(io_path(folder/'animation-anchors.json')).is_file():
         _edit(w, c, folder, take['fps'])
     else:
-        w.start_character_job(dict(mode='layer_anchors', id=c['id'], folder=str(folder), fps=take['fps'],
+        w.start_character_job(dict(mode='layer_anchors', editor='keyframes', id=c['id'],
+                                   folder=str(folder), fps=take['fps'],
                                    output=str(w.character_path('anchors-'+uuid4().hex))))
+
+
+def open_capture(w):
+    if w.busy or w.contact_saving or w.mamma_pending:
+        return
+    options=capture_options(w)
+    if not options:
+        return
+    w.stop_playback()
+    if len(options)==1:
+        c,_,take=options[0]
+        _safe(w,_capture,w,c,take)
+        return
+    workspace=w.character_root
+    menu=QMenu(w)
+    try:
+        by_action={}
+        for c,i,take in options:
+            label=f"{c['name']}  ·  "+L('Take','Дубль')+f" {i+1}  ·  {take['start']:.2f} s"
+            action=menu.addAction(label.replace('&','&&'))
+            by_action[action]=(c['id'],take['folder'])
+            elapsed=w.motion_view.scene_time-take['start']
+            if 0.<=elapsed<take['frames']/take['fps']:
+                action.setCheckable(True)
+                action.setChecked(True)
+        button=w.fusion_keyframes
+        target=by_action.get(menu.exec(button.mapToGlobal(button.rect().bottomLeft())))
+    finally:
+        menu.deleteLater()
+    if target and w.character_root==workspace and not (w.busy or w.contact_saving or w.mamma_pending):
+        # Resolve again: the menu may have been open while the scene changed.
+        for c,_,take in capture_options(w):
+            if (c['id'],take['folder'])==target:
+                _safe(w,_capture,w,c,take)
+                return
 
 
 def _safe(w, fn, *args):
@@ -170,7 +219,12 @@ def ready(w, job):
         if not c or w.busy:
             return
         if job['mode'] == 'layer_anchors':
-            _edit(w, c, Path(job['folder']), job['fps'])
+            folder=Path(job['folder']).resolve()
+            if editable_capture(c):
+                for take in c['takes']:
+                    if w.character_path(c['animation']+'/'+take['folder'])==folder:
+                        _edit(w,c,folder,take['fps'])
+                        return
         else:
             title = job.get('title') or L('Animation ', 'Анимация ')+str(len(c.get('clips', []))+1)
             clip = dict(relative=job['relative'], title=title, fps=job['fps'])

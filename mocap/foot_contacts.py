@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 from .option_tracks import OPTION_TRACKS
+from .support_height import KEY as HEIGHT_KEY
 
 BASES=('initial','refined','footmr_initial','footmr_refined')
 BASES=(*BASES,*('handflow_'+name for name in BASES))
@@ -119,7 +120,8 @@ def read_contact_edits(project, base, context):
     if data.get('revision')!=state['revision']:raise ValueError('Incomplete foot-lock save; edit the tracks again')
     ranges=data.get('ranges')
     if ranges is not None:ranges=normalize_ranges(ranges,context['frames'])
-    body=normalize_body({**data.get('body',{}),**data.get('options',{})},context['frames'])
+    body=normalize_body({**data.get('body',{}),**data.get('options',{}),
+                         **({HEIGHT_KEY:data[HEIGHT_KEY]} if HEIGHT_KEY in data else {})},context['frames'])
     return ranges,body,state['revision'],''
 
 
@@ -129,9 +131,14 @@ def read_edit(project, base, context):
 
 
 def normalize_body(body, frames):
-    if not isinstance(body,dict) or set(body)-set(TRACK_KEYS):
+    if not isinstance(body,dict) or set(body)-{*TRACK_KEYS,HEIGHT_KEY}:
         raise ValueError('Unknown body contact track')
-    return {key:normalize_track(track,frames) for key,track in body.items()}
+    result={key:normalize_track(track,frames) for key,track in body.items() if key!=HEIGHT_KEY}
+    if HEIGHT_KEY in body:
+        from .support_height import normalize
+        heights=normalize(body[HEIGHT_KEY],frames)
+        if any(heights):result[HEIGHT_KEY]=heights
+    return result
 
 
 def save_edit(project, base, ranges, context, *, body=None):
@@ -149,7 +156,8 @@ def save_edit(project, base, ranges, context, *, body=None):
     if state['manual']:
         filename=f'footlock_{base}_edit{0 if previous.get("file","").endswith("edit1.json") else 1}.json'
         payload={'revision':revision,'ranges':ranges,'body':{key:track for key,track in body.items() if key in BODY_KEYS}}
-        options={key:track for key,track in body.items() if key not in BODY_KEYS}
+        options={key:track for key,track in body.items() if key not in BODY_KEYS and key!=HEIGHT_KEY}
+        if HEIGHT_KEY in body:payload[HEIGHT_KEY]=body[HEIGHT_KEY]
         if options:payload['options']=options  # older versions read only 'body', ignore this and use the whole clip
         atomic_json(Path(project)/filename,payload)
         state['file']=filename

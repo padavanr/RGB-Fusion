@@ -7,6 +7,7 @@ from bisect import bisect_right
 import numpy as np
 
 from .full_body_ik import Approach, _basis, _quat, _turn, _unit, _weighted_turn, _swing
+from .layer_weight import weighted_layers, weight_at
 
 HANDS = ('LeftHand','RightHand')
 MODES = ('right','left','both_right','both_left')
@@ -50,6 +51,21 @@ def validate(prop, n):
         validate_mesh(prop['custom'])
     if 'drop_frame' in prop and (type(prop['drop_frame']) is not int or not 0<=prop['drop_frame']<n-1):
         raise ValueError('Invalid prop release frame.')
+    if 'manual_release' in prop and (prop['manual_release'] is not True or 'drop_frame' not in prop
+            or {'settle','joint_sockets','bow'}.intersection(prop)):
+        raise ValueError('Invalid manual prop release.')
+    if 'physical_release' in prop and (prop['physical_release'] is not True
+            or not physical_release_available(prop) or not prop.get('manual_release')
+            or prop.get('resting') or 'throw_arc' in prop):
+        raise ValueError('Invalid automatic prop release.')
+    if 'throw_arc' in prop:
+        arc = prop['throw_arc']
+        if (not throw_arc_available(prop) or not prop.get('manual_release') or prop.get('resting')
+                or not isinstance(arc,dict) or set(arc)!={'x_cm','z_cm','rise_cm','frames'}
+                or not number(arc['x_cm'],-500.,500.) or not number(arc['z_cm'],-500.,500.)
+                or not number(arc['rise_cm'],0.,250.) or type(arc['frames']) is not int
+                or not 2<=arc['frames']<=120 or prop['drop_frame']+arc['frames']>=n):
+            raise ValueError('The throw arc must finish inside the clip.')
     if 'settle' in prop:
         event = prop['settle']
         if (not prop.get('resting') or kind!='rifle' or prop['motion']!='video'
@@ -89,6 +105,11 @@ def validate(prop, n):
         v = prop.get(field)
         if not isinstance(v,list) or len(v)!=3 or not all(number(x,-limit,limit) for x in v):
             raise ValueError('Invalid prop transform.')
+    if 'model_angles' in prop:
+        angles = prop['model_angles']
+        if (not model_rotation_available(prop) or not isinstance(angles,list)
+                or len(angles)!=3 or not all(number(x,-180.,180.) for x in angles)):
+            raise ValueError('Invalid independent model rotation.')
     previous = -1
     for key in prop['keys']:
         if (not isinstance(key,list) or len(key)!=2 or type(key[0]) is not int
@@ -97,6 +118,9 @@ def validate(prop, n):
         previous = key[0]
     if prop['keys'][0][0]!=0:
         raise ValueError('The first grip must start on frame one.')
+    if 'joint_sockets' in prop:
+        from .native_prop import validate_sockets
+        validate_sockets(prop)
     if 'reload' in prop:
         from .magazine import validate as validate_reload
         validate_reload(prop,n)
@@ -116,8 +140,33 @@ def validate(prop, n):
     return prop
 
 
-def mode(prop, frame):
+def physical_release_available(prop):
+    """Only separately attached, rigid animation meshes; no articulated or tracked item."""
+    return bool(prop and prop.get('kind') in KINDS and prop.get('motion')=='follow'
+                and not {'track','bow','joint_sockets','reload','settle'}.intersection(prop))
+
+
+def throw_arc_available(prop):
+    """Release simulation on a separately attached non-weapon prop."""
+    return bool(prop and prop.get('kind')=='torch' and prop.get('motion')=='follow'
+                and not {'track','bow','joint_sockets','reload','settle'}.intersection(prop))
+
+
+def model_rotation_available(prop):
+    """Legacy articulated items use several independent mesh frames."""
+    return bool(prop and not {'bow','reload','joint_sockets'}.intersection(prop))
+
+
+def active_keys(prop):
+    """Keep later grip keys for undo, but never let them influence an explicit release."""
     keys = prop['keys']
+    if prop.get('manual_release'):
+        return keys[:bisect_right(keys,prop['drop_frame'],key=lambda row:row[0])]
+    return keys
+
+
+def mode(prop, frame):
+    keys = active_keys(prop)
     return keys[bisect_right(keys,frame,key=lambda row:row[0])-1][1]
 
 
@@ -195,7 +244,7 @@ def timing(anchors, prop, fps):
         return cache[2]
     n = anchors['frames']
     timing = np.zeros((n,3))
-    keys = prop['keys']
+    keys = active_keys(prop)
     fade = max(2,round(.24*fps))
     for j,(start,which) in enumerate(keys):
         end = keys[j+1][0] if j+1<len(keys) else n
@@ -268,7 +317,8 @@ def _nominal(prop, j, lead):
 
 def grip_contact(prop,j,lead,*,base=False):
     """Palm frame and actual diameter. Manual edits start at the fitted grip."""
-    m = _nominal(prop,j,lead)
+    native = prop.get('joint_sockets')
+    m = np.array(native.get(HANDS[j],np.eye(4)),dtype=float) if native else _nominal(prop,j,lead)
     d = prop['diameter_mm']
     surface = prop.get('surface_fit') and 'custom' in prop
     if surface:
@@ -496,11 +546,20 @@ def _staff_axis(prop, palms, basis, center, weight):
     return turn @ basis,center+gain*(middle-center)
 
 
-def constrain(posed, frame, anchors, profile, goals, *, probe=False):
+def constrain(posed, frame, anchors, profile, goals, *, probe=False, pivot_edits=()):
     prop = profile['prop']
+    if not probe:
+        anchors.pop('_pivot_limit',None)
+        prior=anchors.get('_prop_control')
+        if prior and prior[0] is prop and prior[1]==frame:
+            anchors.pop('_prop_control',None)
     if 'reload' in prop and not probe:
         anchors['_magazine_profile'] = profile
     if frame>prop.get('drop_frame',frame):
+        if prop.get('manual_release'):
+            from .prop_drop import prepare
+            prepare(anchors,profile)
+            return {}  # Both hands and all their finger channels are free.
         from .prop_drop import let_go
         return let_go(posed,frame,anchors,profile,goals)
     roles,bind = anchors['roles'],anchors['bind']
@@ -546,8 +605,13 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False):
         # Interpolate source palm frames over the transfer, using a fixed world
         # clock and the underlying animation, never the last displayed frame.
         sockets = [posed[roles[h]] @ source[h][0] for h in HANDS]
-        bases = [_basis(s[:3,:3]) @ _grasp(prop,j).T for j,s in enumerate(sockets)]
-        centers = [s[:3,3]-bases[j][:,1]*_slot(prop,j) for j,s in enumerate(sockets)]
+        if 'joint_sockets' in prop:
+            local = [grip_contact(prop,j,lead,base=True)[0] for j in (0,1)]
+            bases = [_basis(s[:3,:3]) @ l[:3,:3].T for s,l in zip(sockets,local)]
+            centers = [s[:3,3]-r @ l[:3,3] for s,r,l in zip(sockets,bases,local)]
+        else:
+            bases = [_basis(s[:3,:3]) @ _grasp(prop,j).T for j,s in enumerate(sockets)]
+            centers = [s[:3,3]-bases[j][:,1]*_slot(prop,j) for j,s in enumerate(sockets)]
         for j,h in enumerate(HANDS):
             if h in goals:
                 correction = (goals[h][0]-point(h))*goals[h][2]
@@ -556,17 +620,18 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False):
                     sockets[j][:3,3] += correction
         alpha = float(lead)
         width = max(1,round(.17*fps))
-        k = bisect_right(prop['keys'],frame,key=lambda key:key[0])-1
+        keys = active_keys(prop)
+        k = bisect_right(keys,frame,key=lambda key:key[0])-1
         for index in (k,k+1):
-            if not 0<index<len(prop['keys']):
+            if not 0<index<len(keys):
                 continue
-            edge,state = prop['keys'][index]
-            start = prop['keys'][index-1][0]
-            stop = prop['keys'][index+1][0] if index+1<len(prop['keys']) else anchors['frames']
+            edge,state = keys[index]
+            start = keys[index-1][0]
+            stop = keys[index+1][0] if index+1<len(keys) else anchors['frames']
             r = min(width,(edge-start)*.5,(stop-edge)*.5)
             if abs(frame-edge)<=r:
                 u = _smooth(.5+.5*(frame-edge)/r)
-                old = int(prop['keys'][index-1][1].endswith('right'))
+                old = int(keys[index-1][1].endswith('right'))
                 alpha = old+(int(state.endswith('right'))-old)*u
         basis = _weighted_turn(bases[0],bases[1],alpha) @ bases[0]
         center = centers[0]+alpha*(centers[1]-centers[0])
@@ -632,17 +697,18 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False):
         stock += offset
     # Compute one reference trajectory. Editing an individual palm must
     # never turn the item about the butt or pull it along with that palm.
-    def targets_for(pairs,base):
+    def targets_for(pairs,base,orientation=None):
+        b=basis if orientation is None else orientation
         targets = []
         for j,h in enumerate(HANDS):
             socket = pairs[h][0]
             local = grip_contact(prop,j,lead,base=base)[0]
-            rot = basis @ local[:3,:3] @ socket[:3,:3].T
-            delta = rot @ (bind[roles[h],:3,3]-socket[:3,3])+basis @ local[:3,3]
+            rot = b @ local[:3,:3] @ socket[:3,:3].T
+            delta = rot @ (bind[roles[h],:3,3]-socket[:3,3])+b @ local[:3,3]
             targets.append((delta,rot @ bind[roles[h],:3,:3]))
         return targets
 
-    separate = bool(prop.get('surface_fit') and prop.get('grips'))
+    separate = bool((prop.get('surface_fit') or 'joint_sockets' in prop) and prop.get('grips'))
     original = _hands(anchors,dict(prop,grips={}),lead) if separate else hands
     targets = targets_for(original,separate)
     if stock is not None:
@@ -679,12 +745,23 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False):
     if 'settle' in prop and 'folder' in anchors:
         from .prop_drop import seated
         basis,center,settling = seated(anchors,profile,frame,fps,basis,center)
-    if separate or carry or settling:
+    pivot_edit=False
+    if pivot_edits:
+        from .pivot_layers import prop_allowed, rigid_goals
+        if prop_allowed(prop):
+            basis0,center0=basis,center
+            center,basis,amount=rigid_goals(center,basis,pivot_edits,posed,anchors,goals,
+                                             lambda _p,r: targets_for(hands,False,r),
+                                             arms,lengths,weights)
+            anchors['_pivot_limit']=amount
+            pivot_edit=amount>1.e-6 and (np.any(np.abs(center-center0)>1.e-12) or
+                                        np.any(np.abs(basis-basis0)>1.e-12))
+    if separate or carry or settling or pivot_edit:
         targets = targets_for(hands,False)
     # Ejecting a magazine alone neither occupies a hand nor changes
     # the usual grip control when the arms approach their reach limits.
     replacing = 'pickup' in prop.get('reload',{})
-    if separate or carry or replacing or settling:
+    if separate or carry or replacing or settling or pivot_edit or 'joint_sockets' in prop:
         # Keep the rigid control fixed even if the arm hits its IK limit.
         # Save only the current sample, never integrate from a previous pose.
         rigid = np.eye(4)
@@ -699,7 +776,7 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False):
         delta,orientation = targets[j]
         rest = None
         automatic = (w<1. and h not in goals and
-                     not any(l['keys'].get(h[:-4]+r) for l in profile['layers'] if not l['mute'] and l['weight']
+                     not any(l['keys'].get(h[:-4]+r) for l in weighted_layers(profile) if not l['mute'] and weight_at(l,frame)
                              for r in ('Arm','ForeArm','Hand','HandIK')))
         clearance = w
         if automatic and prop.get('stance') and prop['motion'] not in ('follow','video'):
@@ -714,7 +791,7 @@ def constrain(posed, frame, anchors, profile, goals, *, probe=False):
             # A release key can disagree with a captured two-hand hold.
             # Guide the palm away from the handle while the fingers open.
             # Preserve distant wrists and deliberate arm edits.
-            keys = prop['keys']
+            keys = active_keys(prop)
             k = bisect_right(keys,frame,key=lambda row:row[0])-1
             if any(mode.startswith('both') for _,mode in keys[max(0,k-1):k+2]):
                 b = bind[roles[h]]

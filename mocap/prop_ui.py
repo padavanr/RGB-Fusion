@@ -14,6 +14,28 @@ def change(keys, frame, hand):
     return [[f,events[f]] for f in sorted(events)]
 
 
+def staff_relaxation_available(prop):
+    return bool(prop and prop.get('kind')=='staff' and prop.get('motion')=='follow'
+                and 'custom' in prop and prop.get('stabilize',True)
+                and not (prop.get('rigid_bow') or {'track','bow','joint_sockets'}.intersection(prop)))
+
+
+def release_at(prop, frame, frames, *, resting=True, arc=None, physical=False):
+    """frame is the zero-based first fully free frame; drop_frame is last held."""
+    updated = dict(prop)
+    for name in ('drop_frame','resting','settle','manual_release','throw_arc','physical_release'):
+        updated.pop(name,None)
+    if frame is not None:
+        if type(frame) is not int or not 1<=frame<frames:
+            raise ValueError('Choose the first free frame after at least one held frame.')
+        updated.update(drop_frame=frame-1,resting=resting,manual_release=True)
+        if arc is not None:
+            updated['throw_arc'] = dict(arc)
+        if physical:
+            updated['physical_release'] = True
+    return motion.validate(updated,frames)
+
+
 def apply(editor, prop):
     old = editor.profile.get('prop')
     if prop==old:
@@ -71,7 +93,10 @@ def imported(editor,custom,previous=None):
                 motion='follow',angles=[0.]*3,offset_cm=[0.]*3,stance=False,keys=[[0,'right']])
     if prop.get('rigid_bow'):
         return fit_bow(editor,prop)
-    prop['keys'] = capture_grip(editor.anchors,prop,editor.fps)
+    first = capture_grip(editor.anchors,prop,editor.fps)[0][1]
+    # The estimate selects a lead, but never invents support-hand keys.
+    # Users can place explicit two-hand/handoff keys on the timeline.
+    prop['keys'] = [[0, first.removeprefix('both_')]]
     from .retarget.blade_grip import short_blade, reverse_grip
     if short_blade(prop):
         prop['reverse_grip'] = reverse_grip(editor.anchors,prop)

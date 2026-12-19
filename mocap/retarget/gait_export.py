@@ -3,19 +3,23 @@ import numpy as np
 
 from . import grip_subframes as sub
 from .full_body_ik import _basis
+from .layer_weight import enabled, weighted_layers, weight_at
 
 
 def _intervals(profile, foot, n):
     from .animation_layers import _sample
     allowed = np.zeros(n-1, bool)
-    for layer in profile['layers']:
-        if layer.get('gaits') and layer['weight'] and not layer['mute']:
+    for layer in weighted_layers(profile):
+        if layer.get('gaits') and enabled(layer):
             keys = layer['keys'].get(foot+'IK')
             if keys:
                 first,last = keys[0][0],keys[-1][0]
-                y = _sample(layer,foot+'IK',np.arange(first,last+1))[:,1]
-                planted = y*layer['weight'] <= .01
-                allowed[first:last] |= planted[:-1] | planted[1:]
+                frames=np.arange(first,last+1)
+                y = _sample(layer,foot+'IK',frames)[:,1]
+                influence=np.broadcast_to(weight_at(layer,frames),frames.shape)
+                planted = y*influence <= .01
+                active=influence>0.
+                allowed[first:last] |= (planted[:-1] | planted[1:]) & (active[:-1] | active[1:])
     for a,b,_ in profile.get('contacts',{}).get('edits',{}).get(foot,()):
         allowed[max(0,a-1):b] = False
     return np.flatnonzero(allowed)
@@ -89,7 +93,7 @@ def _solve(anchors, profile, pre, curves):
 
 def prepare(arm, anchors, profile, previous=None):
     """Chain the lower-body sampler after any existing prop or Rod sampler."""
-    if not any(l.get('gaits') and l['weight'] and not l['mute'] for l in profile['layers']):
+    if not any(l.get('gaits') and enabled(l) for l in weighted_layers(profile)):
         return previous
     pre = sub.rest_transforms(arm,anchors)
 

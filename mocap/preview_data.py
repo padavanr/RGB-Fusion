@@ -214,6 +214,9 @@ def load_contact_track(project,base,cancelled=lambda:False):
     generated+=hand_generated;automatic+=hand.get('automatic',[[],[]])
     edited,body,revision,warning=read_contact_edits(project,base,context)
     timing=timeline_timing(report,context['frames'],generated,automatic,edited,body,revision,report.get('contact_revision'))
+    from .support_height import KEY
+    timing[KEY]=body.get(KEY,[[],[]])
+    timing['manual'] |= any(timing[KEY])
     return {**timing,'context':context,'revision':revision,
         'mode':report.get('mode','flat'),
         'body_contacts':track_from_report(report),

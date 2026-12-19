@@ -154,11 +154,20 @@ def import_character(filename, out, *, inspect_only=False, custom=None):
         custom=suggest(parents,custom)
         Path(io_path(out/'mapping.json')).write_text(json.dumps(custom,ensure_ascii=False),encoding='utf8')
     if custom is not None:
-        from .easy import validate, FINGERS
+        from .easy import validate, validate_prop_mapping, FINGERS
         if kind!='mixamo':
             raise ValueError('Easy Mode requires FBX.')
         mapping=validate(parents,custom)
         semantic['easy_fingers']={key:custom[key] for key in FINGERS if key in custom}
+        prop = validate_prop_mapping(parents,custom)
+        if prop:
+            from .native_prop import has_skin
+            bone = arm.data.bones[prop['PropRoot']]
+            if bone.use_connect or arm.pose.bones[bone.name].constraints:
+                raise ValueError('The prop root must be an unconnected bone without constraints.')
+            if not has_skin(arm,bone.name,bpy.context.scene.objects):
+                raise ValueError('The prop must have skin weights on its root or descendant bones.')
+            semantic['native_prop'] = prop
     else:
         mapping=body_mapping(kind,parents,semantic,parents=parents)
     trajectory_root=body_trajectory_root(parents,mapping)
@@ -188,6 +197,11 @@ def import_character(filename, out, *, inspect_only=False, custom=None):
     if not 0<count<=1_000_000:raise ValueError('Character preview supports 1 to 1,000,000 vertices.')
     rig=dict(kind=kind,armature=arm.name,semantic=semantic,trajectory_root=trajectory_root,bones=[dict(name=b.name,parent=b.parent.name if b.parent else None) for b in arm.data.bones],meshes=[dict(name=o.name,vertices=len(o.data.vertices)) for o in meshes])
     from .custom_face import rig_names
+    if kind=='mixamo':
+        from .cc_eye_morphs import add_missing_look
+        eyes = add_missing_look(arm,meshes)
+        if eyes:
+            report(f'Face: added {eyes} missing CC eyeball morphs')
     rig['face_morphs']=rig_names(meshes)
     if preset_profile:rig['preset_profile']=preset_profile
     Path(io_path(out/f'{kind}-rig.json')).write_text(json.dumps(rig,ensure_ascii=False),encoding='utf8')
@@ -255,6 +269,12 @@ def preview(out,arm,keyed,n,face_weights=None):
     kind=json.loads(metadata.read_text(encoding='utf-8'))['kind'] if metadata.exists() else next(p.stem.split('-')[0] for p in Path(io_path(out)).glob('*-rig.json'))
     dynamic=set(keyed or [])|body_dependencies(kind,arm)
     if not keyed:dynamic={b.name for b in arm.data.bones}
+    elif kind=='mixamo':
+        rig_path = Path(io_path(out/'mixamo-rig.json'))
+        if rig_path.is_file():
+            native = json.loads(rig_path.read_text(encoding='utf8')).get('semantic',{}).get('native_prop')
+            if native:
+                dynamic.add(native['PropRoot'])
     scene = bpy.context.scene
     if face_weights is not None and kind == 'pmx':
         from .pmx_gaze import bake_gaze
@@ -337,7 +357,8 @@ def main(args):
         rig=json.loads(Path(io_path(folder/'mixamo-rig.json')).read_text(encoding='utf8'))
         if bpy.context.scene.frame_start != 1 or bpy.context.scene.frame_end != info['frames']:
             raise ValueError('Saved animation length differs from its preview.')
-        names = layers.existing_names(folder, info['keyed_bones'], info['frames'])
+        names = layers.existing_names(folder, info['keyed_bones'], info['frames'],
+                                      rig['semantic'].get('native_prop'))
         layers.write_anchors(out,arm,info['keyed_bones'],names,rig,info['frames'])
     elif mode=='face_targets':
         from .custom_face import rig_names
@@ -407,6 +428,7 @@ def main(args):
         refine_grip = None
         props = ()
         joints = ()
+        native_joints = ()
         profile_path = Path(io_path(folder/'animation-layers.json'))
         if kind=='mixamo' and profile_path.is_file():
             from . import animation_layers as layers
@@ -415,7 +437,11 @@ def main(args):
             profile = read_profile(folder, anchors)
             anchors['_export_grip'] = True
             layers.apply(arm, anchors, profile)
-            if profile.get('prop') and (include_mesh or options.get('prop_joint')):
+            if profile.get('prop',{}).get('joint_sockets'):
+                from .native_prop import bake
+                from .prop_motion import baked
+                native_joints = (bake(arm,anchors,baked(anchors,profile)),)
+            elif profile.get('prop') and (include_mesh or options.get('prop_joint')):
                 from . import prop_export
                 motions = prop_export.tracks(anchors,profile)
                 if options.get('prop_joint'):
@@ -445,7 +471,7 @@ def main(args):
             if obj.type in types:obj.select_set(True)
         bpy.context.view_layer.objects.active=arm
         allowed = set(info['keyed_bones']) | body_dependencies(kind, arm)
-        allowed.update(joints)
+        allowed.update((*joints,*native_joints))
         if face_weights:
             from .blender_face import bake_face, verify_fbx_face
             face_objects = [obj for obj in bpy.context.selected_objects if obj not in props]

@@ -468,6 +468,10 @@ def build_workspace(w):
     action_bar.addWidget(w.object_contact_controls)
     w.reset_footlocks_button=button(tr('Reset Locks'),w.reset_foot_contacts,action_bar)
     w.reset_footlocks_button.setToolTip(tooltip_text('Restore automatic contact timings for this person. Click Apply Correction to update the motion.'))
+    w.support_height_button=button(localized('Support height…','Высота опоры…'),w.edit_support_height,action_bar)
+    w.support_height_button.setToolTip(localized('Set a world-Y height for existing foot contacts in Multi Level.',
+        'Задать высоту по мировой оси Y для существующих контактов стоп в режиме разных уровней.'))
+    w.support_height_button.hide()
     w.timeline_frame_all_button = button(tr("Frame All"), w.slider.frame_all, action_bar)
     w.timeline_frame_all_button.setToolTip('Fit the full clip in the timeline.')
     w.reset_trim_button = button(tr("Reset Trim"), w.slider.reset_trim, action_bar)
@@ -937,6 +941,9 @@ def build_workspace(w):
     resize_appearance_controls(w)
 
     file_menu = w.menuBar().addMenu(tr("File"))
+    w.new_project_action = file_menu.addAction(tr("New Project"), w.new_project)
+    w.new_project_action.setShortcut(QKeySequence.New)
+    file_menu.addSeparator()
     w.open_actions = [file_menu.addAction(tr("Open Video..."), w.choose_video), file_menu.addAction(tr("Open Project..."), w.choose_project)]
     w.open_actions[0].setShortcut(QKeySequence.Open)
     w.recent_projects_menu = file_menu.addMenu(tr("Open Recent Projects"))

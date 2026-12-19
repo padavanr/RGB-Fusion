@@ -11,6 +11,33 @@ order and saved state in sync in `mocap/workflow_jobs.py` and
 PromptHMR. Keep Qt viewport rendering in the preview helper. Do not introduce
 GUI dependencies into model workers or change their numerical defaults.
 
+## RGB Fusion processing order
+
+This is the offline **RGB Fusion** video-to-character path (ExMR + FlowHMR), not live capture. Here "capture" means detecting and reconstructing motion from an existing video, not recording the video itself. The sequence for the body is:
+
+```text
+Video + trim + person track
+  -> model inference: saved ExMR and FlowHMR predictions
+  -> automatic source pass: Fusion blend, supported corrections, scene placement
+  -> optional source Motion Correction: a separate corrected result
+  -> retarget and solve on the chosen character, if present
+  -> character layers, user tools and export
+```
+
+| Stage | What it reads and writes | Where to verify |
+| --- | --- | --- |
+| 1. Inference / raw reconstruction | ExMR writes `exmr_results.pt`; `stage_source()` derives aligned ExMR evidence in `rgb_fusion.npz` and records settings/identity in `rgb_fusion.json`. FlowHMR inference saves `flow_prediction.pt`. The two branches must agree on clip timing and prepared video. The model outputs are estimates, not ground truth or final character keys. | [fusion_worker.py](../mocap/fusion_worker.py), [flow_backend.py](../mocap/flow_backend.py), [rgb_fusion.py](../mocap/rgb_fusion.py) |
+| 2. Automatic Fusion pass ("correction 1") | Only after `infer()` returns, `publish()` reads the saved predictions and evidence. It blends the upper body, stabilizes arms/wrists and, when supported by the schema and observations, uses support, travel/depth, fingers, collisions and flight corrections. It writes `fusion_prediction.pt`, not a replacement `flow_prediction.pt`. Scene placement then writes `hmr4d_results.pt`. | `run_stage()` in [flow_backend.py](../mocap/flow_backend.py); `publish()` in [rgb_fusion.py](../mocap/rgb_fusion.py); `ensure()` in [flow_placement.py](../mocap/flow_placement.py) |
+| 3. Optional source-level Motion Correction | When requested, the separate CPU post stage uses the saved scene-space motion plus correction settings and optional contact/timing overrides. It produces `corrected_initial.pt` and its own artifacts. This is not the automatic Fusion pass, does not overwrite the source, and does not require fresh model inference when its source is valid. These are user controls **before** target-character retargeting. | `run_post()` in [flow_backend.py](../mocap/flow_backend.py); `run()` in [flow_correction.py](../mocap/flow_correction.py) |
+| 4. Character retarget and automatic rig cleanup | The character worker reads the selected committed source result. It adapts scale, rest pose and contacts to the target, solves/bakes the target skeleton and applies eligible Fusion-specific cleanup. A new qualifying take can receive a separate `Pulse Auto` layer only if the check shows improvement; an existing stack is not replaced. Without a target character this is not part of source reconstruction. | `fusion_ready` in [fusion_worker.py](../mocap/fusion_worker.py), post-completion routing in [gui.py](../mocap/gui.py), and [source.py](../mocap/retarget/source.py), [pipeline.py](../mocap/retarget/pipeline.py), [worker.py](../mocap/retarget/worker.py) |
+| 5. User edits and output | Character animation layers, contact locks, grip/prop edits and manual polish operate downstream on the saved take. Retarget or bake again if the chosen tool requires it. Preview and export resolve the applicable layer profile (e.g. `animation-layers.json`), not a new inference. | [animation_layers.py](../mocap/retarget/animation_layers.py), [blender_io.py](../mocap/retarget/blender_io.py) |
+
+**Naming trap:** for a Fusion project, the selected result called `initial` is the placed, automatically processed Fusion source, not the untouched FlowHMR tensor. Use `flow_prediction.pt` / `exmr_results.pt` for pre-Fusion comparison. Compare `initial` with `corrected_initial` to isolate the optional source-level pass. Compare a character take with and without its layer/override to isolate target editing. Do not compare a native prediction directly to a target rig as if both were in the same space.
+
+**What “after capture” does and does not mean:** automatic Fusion correction starts after inference but within the same reconstruction job. The order does not imply a separate user-facing “recalculate from cache” button for every setting. Do not bypass cache receipts, substitute artifact names or promise the UI can recalculate arbitrary settings without inference. To isolate a suspected regression, keep the same clip, person, timing and options, record which result is selected, and compare the saved artifacts at each boundary. Work on a copy; preserve original predictions and user edits.
+
+**Face is separate.** [face_capture.py](../mocap/face_capture.py) tracks frames in its own job and writes `face_capture.npz`. **Jaw from Lips** derives jaw opening from the tracked lip gap after the face detection loop, before writing that archive. The current UI reruns face tracking when this capture option changes; this is not body reconstruction. Face smoothing and neutral-pose calibration operate on the saved face data without rewriting the captured values. Character preview/export then map the channels to the selected rig's morphs or explicitly bound face bones. See [face_neutral.py](../mocap/face_neutral.py) and [face_export.py](../mocap/face_export.py).
+
 ## Shared camera adjustment
 
 **Adjust Camera** for ExMR, GVHMR and FlowHMR saves one optional placement at

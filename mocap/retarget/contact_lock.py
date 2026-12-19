@@ -8,6 +8,7 @@ from bisect import bisect_right
 import numpy as np
 
 from .file_paths import io_path
+from .layer_weight import enabled, weighted_layers, weight_at
 
 FEET = ('LeftFoot', 'RightFoot')
 HANDS = ('LeftHand', 'RightHand')
@@ -65,9 +66,12 @@ def override(config, role, start, stop, mode, pose=None):
 def active(profile):
     if profile.get('prop'):
         return True
+    from .pivot_layers import active_layer
+    if any(active_layer(layer) for layer in weighted_layers(profile)):
+        return True
     config = profile.get('contacts')
     return bool(config and (config['feet'] or config['grip'] or config['edits'])) or any(
-        name in layer['keys'] for layer in profile['layers'] if not layer['mute'] and layer['weight'] for name in IK)
+        name in layer['keys'] for layer in weighted_layers(profile) if enabled(layer) for name in IK)
 
 
 def frames_for(anchors):
@@ -146,8 +150,9 @@ def automatic_foot(config, role, frame):
             and not any(a <= frame < b for a,b,_ in config['edits'].get(role, ())))
 
 
-def _walking(layer):
-    return layer.get('gaits') and layer['weight'] and not layer['mute']
+def _walking(layer, frame=None):
+    return (layer.get('gaits') and (enabled(layer) if frame is None else
+                                   not layer['mute'] and weight_at(layer,frame)))
 
 
 def _step_influence(config, role, frame):
@@ -179,7 +184,7 @@ def _swing_edit(orientation, profile, role, frame, lift):
 
 def gait_bands(plan, profile, frames):
     """Display actual stance intervals without mutating the cached base take."""
-    moving = [l for l in profile['layers'] if _walking(l)]
+    moving = [l for l in weighted_layers(profile) if _walking(l)]
     if not moving:
         return plan
     result = dict(plan)
@@ -188,7 +193,7 @@ def gait_bands(plan, profile, frames):
         weights = track[2].copy()
         for layer in moving:
             for f, _, y, _ in layer['keys'].get(role+'IK', ()):
-                if y*layer['weight'] > .01:
+                if y*weight_at(layer,f) > .01:
                     weights[f] = 0.
         if len(track) > 3:
             weights[track[3]] = 1.
@@ -243,19 +248,20 @@ def _step_pitch(frame, role, profile, support, forward, length):
     channel = role+'IK'
     other = FEET[1-FEET.index(role)]+'IK'
     pitch = 0.
-    stack = profile['layers']
+    stack = list(weighted_layers(profile))
     for source, layer in zip(stack, stack[1:]):
-        if _walking(layer) and layer['keys'].get(channel):
+        lw, sw = weight_at(layer,frame),weight_at(source,frame)
+        if _walking(layer,frame) and layer['keys'].get(channel):
             # The vertical velocity changes sign at toe-off / heel strike.
             # Keep the ankle level throughout support, even on a short step.
             before = np.asarray(value(layer, channel, frame-1))
             after = np.asarray(value(layer, channel, frame+1))
             change = after-before
             sign = np.clip((change @ forward)/2., -1., 1.)
-            pitch += .48*sign*np.tanh(change[1]*profile['contacts']['fps']/170.)*layer['weight']
+            pitch += .48*sign*np.tanh(change[1]*profile['contacts']['fps']/170.)*lw
             continue
-        if (not layer.get('dynamics') or layer['mute'] or not layer['weight']
-                or source['mute'] or not source['weight'] or not source['keys'].get(channel)):
+        if (not layer.get('dynamics') or layer['mute'] or not lw
+                or source['mute'] or not sw or not source['keys'].get(channel)):
             continue
         correction = value(layer, channel, frame)
         if correction[1] <= 0.:
@@ -274,7 +280,7 @@ def _step_pitch(frame, role, profile, support, forward, length):
 
         def travel(item, key):
             delta = np.subtract(value(item, key, stop), value(item, key, start))
-            return delta * [.01, 0., .01] * item['weight']
+            return delta * [.01, 0., .01] * weight_at(item,frame)
 
         stride = travel(source, channel)
         distance = np.linalg.norm(stride)
@@ -288,7 +294,7 @@ def _step_pitch(frame, role, profile, support, forward, length):
             if layer['keys'].get(role) or layer['keys'].get(role[:-4]+'ToeBase'):
                 continue
             offset = np.subtract(value(source, channel, frame), value(source, channel, start))
-            actual = offset*source['weight'] + correction
+            actual = offset*sw + correction
             expected = stride*phase*phase*(3.-2.*phase)
             if np.linalg.norm(actual*[.01, 0., .01]-expected) > 1.e-5:
                 continue
@@ -301,7 +307,7 @@ def _step_pitch(frame, role, profile, support, forward, length):
         # Heel comes up first, then the toes. Reverse for a backward step
         # and attenuate for motion across the foot instead of along it.
         swing = (1.-2.*phase)*16.*phase**2*(1.-phase)**2
-        pitch += .65*swing*(forward @ stride)/distance*gain*source['weight']*layer['weight']
+        pitch += .65*swing*(forward @ stride)/distance*gain*sw*lw
     return pitch
 
 
@@ -347,6 +353,8 @@ def targets(frame, anchors, profile, posed):
     tracks = plan(anchors, config)
     clearance = anchors['_contacts'].get('clearance', {}) if config and config['grip'] else {}
     result = {}
+    weighted=list(weighted_layers(profile))
+    influences=[weight_at(l,frame) if not l['mute'] else 0. for l in weighted]
     for role in ENDS:
         target = tracks.get(role)
         strength = float(target[2][frame]) if target else 0.
@@ -375,18 +383,18 @@ def targets(frame, anchors, profile, posed):
             # With automatic contacts off, mix the world target from the FK
             # foot. A near-zero layer weight must also mean near-zero IK.
             influence = _step_influence(config, role, frame)
-            strength = influence * max((l['weight'] for l in profile['layers'] if _walking(l)), default=0.)
+            strength = influence * max((w for l,w in zip(weighted,influences) if l.get('gaits')), default=0.)
             if strength:
                 if '_step_base' not in anchors:
                     anchors['_step_base'] = frames_for(anchors)[0, :-1] @ anchors['bind']
                 base = anchors['_step_base'][anchors['roles'][role]]
                 result[role] = (base[:3, 3], base[:3, :3], strength)
         shift = None
-        for layer in profile['layers']:
+        for layer, current in zip(weighted,influences):
             channel = role+'IK'
-            if not layer['mute'] and layer['weight'] and layer['keys'].get(channel):
-                change = np.asarray(value(layer, channel, frame))*layer['weight']*.01
-                if influence != 1. and _walking(layer):
+            if current and layer['keys'].get(channel):
+                change = np.asarray(value(layer, channel, frame))*current*.01
+                if influence != 1. and layer.get('gaits'):
                     change *= influence
                 shift = change if shift is None else shift+change
         if strength < 1. and automatic_foot(config, role, frame):
@@ -409,10 +417,10 @@ def targets(frame, anchors, profile, posed):
                 position, orientation, weight = result[role]
                 if (target is not None and weight == 1. and shift[1] > 0. and orientation is not None
                         and automatic_foot(config, role, frame)
-                        and any(layer.get('dynamics') for layer in profile['layers'])):
+                        and any(l.get('dynamics') and w for l,w in zip(weighted,influences))):
                     orientation = _swing_basis(frame, role, anchors, profile, posed, target, shift)
                 if (role in FEET and shift[1] > 0. and orientation is not None
-                        and any(_walking(l) for l in profile['layers'])):
+                        and any(l.get('gaits') and w for l,w in zip(weighted,influences))):
                     orientation = _swing_edit(orientation, profile, role, frame, shift[1])
                 # The solver applies weight to both position and rotation.
                 # Add the entire IK offset without snapping through the fade.

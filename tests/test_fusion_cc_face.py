@@ -80,6 +80,18 @@ class CCFaceTests(unittest.TestCase):
         self.assertEqual(set(CHANNELS) - {b['channel'] for b in rows},
                          {'mouthFunnel', 'browInnerUp', 'eyeBlinkLeft'})
 
+    def test_merged_jaw_uses_one_authored_morph_and_keeps_manual_mapping(self):
+        shapes = names(True) + ['Merged_Open_Mouth']
+        profile = auto_profile(shapes)
+        self.assertEqual([b['target'] for b in profile['bindings'] if b['channel']=='jawOpen'],
+                         ['Merged_Open_Mouth'])
+        direct = auto_profile(shapes+['jawOpen'])
+        self.assertEqual([b['target'] for b in direct['bindings'] if b['channel']=='jawOpen'],
+                         ['jawOpen'])
+        manual = {'version':1, 'bindings':[dict(channel='jawOpen',target='Jaw_Open',kind='morph',amount=.5)]}
+        self.assertEqual([b for b in auto_profile(shapes,manual)['bindings'] if b['channel']=='jawOpen'],
+                         manual['bindings'])
+
     def test_manual_and_direct_arkit_precedence(self):
         manual = {'version': 1, 'bindings': [
             dict(channel='jawOpen', target='Jaw', kind='bone', axis='X', transform='rotation', amount=-18),

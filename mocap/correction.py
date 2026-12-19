@@ -310,7 +310,7 @@ airborne intervals, and split anchors when the source intentionally travels.
     return active,anchors,offsets,shift,floor,segments
 
 
-def correct_arrays(rest, root, quat, probes, probabilities, fps=30., floor=None, core=CORE, output=None, emit=lambda *a,**k:None, preset='normal',contact_ranges=None,pelvis_offset=0.,mode='flat',foot_enabled=True,body=None,stay_plan=None):
+def correct_arrays(rest, root, quat, probes, probabilities, fps=30., floor=None, core=CORE, output=None, emit=lambda *a,**k:None, preset='normal',contact_ranges=None,pelvis_offset=0.,mode='flat',foot_enabled=True,body=None,stay_plan=None,support_heights=None):
     from .correction_settings import correction_options
     pelvis_offset=correction_options({'pelvis_offset':pelvis_offset})['pelvis_offset']
     n=len(root)
@@ -331,6 +331,11 @@ def correct_arrays(rest, root, quat, probes, probabilities, fps=30., floor=None,
         automatic_ranges=segment_ranges(plan[5]) if foot_enabled else [[],[]]
         if any(manual_feet):
             plan=prepare_contacts(probes,probabilities,fps,floor,preset,contact_ranges,mode)
+    height_mask=None
+    if support_heights and foot_enabled and mode=='multi_level':
+        from .support_height import override_plan,ease_root
+        plan,height_mask,lift=override_plan(plan,support_heights)
+        ease_root(plan[3],lift,plan[0],fps)
     active,anchors,sole_points,shift,floor,segments=plan
     if body is not None:
         # Knee / shin / buttock supports ground the WHOLE body (root
@@ -367,7 +372,7 @@ def correct_arrays(rest, root, quat, probes, probabilities, fps=30., floor=None,
     # Manual timing owns its finite approach/release even when the source's
     # automatic flight guess disagrees. Farther flight stays unmodified.
     transition_flight=flight[:,None] & ~np.asarray(manual_feet)[None,:]
-    goal_offsets,transition=contact_offsets(probes,active,anchors,sole_points,target_shift,segments,fps,strength,transition_flight)
+    goal_offsets,transition=contact_offsets(probes,active,anchors,sole_points,target_shift,segments,fps,strength,transition_flight,height_mask)
     drop=np.zeros(n,np.float32)
     # Resolve globally before bounded native windows, including transitions.
     # Targets retain the original grounding shift; pelvis lowering must not
@@ -483,6 +488,7 @@ def correct_arrays(rest, root, quat, probes, probabilities, fps=30., floor=None,
         emit('progress',stage='correct',current=end,total=n,message='Motion Correction: stabilizing ground contacts')
     report={'version':VERSION,'preset':preset,'mode':mode,'automatic_ranges':automatic_ranges,'frames':n,'fps':fps,'floor':floor,'core_frames':core,'halo_frames':halo,
         'native_seconds':native_seconds,'contacts':int(active.sum()),'segments':segments,
+        **({'manual_support_height_frames':int(height_mask.sum())} if height_mask is not None else {}),
         'max_root_y_offset_m':float(np.abs(shift[:,1]).max()),'max_root_xz_offset_m':float(np.linalg.norm(shift[:,[0,2]],axis=1).max()),'max_contact_goal_error_m':max_goal_error,
         'max_reach_pelvis_drop_m':float(automatic_drop.max()),
         'max_reach_pelvis_raise_m':float(np.maximum(reach_raise-drop,0).max()),

@@ -57,6 +57,39 @@ class RecentProjectTests(unittest.TestCase):
         window.update_readiness()
         self.assertTrue(menu.menuAction().isEnabled())
 
+    def test_new_project_is_blank_and_keeps_saved_workspace(self):
+        from PySide6.QtWidgets import QMessageBox
+        project = self.project('keep')
+        window = self.window()
+        with patch.object(window.video_view, 'open'):
+            self.assertTrue(window.load_project(project))
+        prior_session = window.character_session
+        with patch.object(QMessageBox,'question',return_value=QMessageBox.Cancel):
+            window.new_project_action.trigger()
+        self.assertEqual(window.workspace_root,project)
+        window.busy=True
+        window.update_readiness()
+        self.assertFalse(window.new_project_action.isEnabled())
+        self.assertFalse(window.new_project())
+        window.busy=False
+        window.update_readiness()
+        with patch.object(QMessageBox,'question',return_value=QMessageBox.Yes):
+            window.new_project_action.trigger()
+        self.assertIsNone(window.workspace_root)
+        self.assertIsNone(window.project)
+        self.assertIsNone(window.video_path)
+        self.assertIsNone(window.info)
+        self.assertEqual(window.slider.maximum(),0)
+        self.assertFalse(window.play_button.isEnabled())
+        self.assertEqual(window.characters,[])
+        self.assertNotEqual(window.character_session,prior_session)
+        self.assertFalse(window.video_view._opening)
+        self.assertTrue((project/'project.json').is_file())
+        self.assertIn(str(project),recent())
+        with patch.object(window.video_view,'open') as op:
+            self.assertTrue(window.load_project(project))
+            op.assert_called_once()
+
     def test_video_only_workspace_is_recorded_after_open(self):
         project = self.project('video-only')
         window = self.window()

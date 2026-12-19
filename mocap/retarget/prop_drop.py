@@ -42,10 +42,46 @@ def seated(anchors,profile,frame,fps,basis,center):
             center*(1.-amount)+amount*point,True)
 
 
+def arc_poses(start, points, floor, arc):
+    """Sample an animation path, not a ballistic solve; hold the exact last pose."""
+    endpoint = start[:3,3] + np.array([arc['x_cm']*.01,0.,arc['z_cm']*.01])
+    endpoint[1] = floor-np.min(points@start[1,:3])
+    poses = [start]
+    for i in range(1,arc['frames']+1):
+        u = i/arc['frames']
+        pose = start.copy()
+        pose[:3,3] += (endpoint-start[:3,3])*u
+        pose[1,3] += arc['rise_cm']*.01*4.*u*(1.-u)
+        poses.append(pose)
+    return poses
+
+
+def _ball_floor(anchors,source,frame,fps,fallback):
+    """The pose at release may be airborne. Sample the preceding support."""
+    from .foot_lock import _soles
+    folder=anchors.get('folder')
+    if folder is None:
+        return fallback
+    try:
+        # Use the actual target rig soles; a toe joint is not the ground.
+        start=max(0,frame-max(6,round(.75*fps)))
+        points=_soles(folder,source[start:frame+1],anchors)
+    except (OSError,ValueError,KeyError):
+        return fallback
+    if not points:
+        return fallback
+    heights=np.min(np.stack([v[:,1] for part in points.values() for v in part]),axis=0)
+    if not np.isfinite(heights).all():
+        return fallback
+    level=float(np.quantile(heights,.16))
+    # For typical already-grounded takes, centroids sit just above the actual sole.
+    return 0. if -.026<=level<=.055 else (level if np.ptp(heights)>.035 else fallback)
+
+
 def prepare(anchors,profile):
     from .animation_layers import preview_frame
     from .contact_lock import frames_for
-    from .prop_mesh import geometry
+    from .prop_mesh import display_geometry
     from .prop_motion import transform
     prop = profile['prop']
     cache = anchors.get('_fall')
@@ -66,6 +102,14 @@ def prepare(anchors,profile):
             return
         prev = max(0,frame-max(1,round(.06*fps)))
         before = sample(prev)[0] if prev<frame else start
+        held = None
+        if prop.get('physical_release'):
+            from .prop_motion import mode
+            grip = mode(prop,frame)
+            first = frame
+            while first>max(0,frame-max(2,round(.13*fps))) and mode(prop,first-1)==grip:
+                first-=1
+            held = [sample(f)[0] for f in range(first,frame)]+[start]
     finally:
         del frames
     dt = max(1,frame-prev)/fps
@@ -73,7 +117,7 @@ def prepare(anchors,profile):
         from .magazine import body
         vertices = body(prop)[0].astype(float)
     else:
-        vertices = geometry(prop)[0].astype(float)
+        vertices = display_geometry(prop)[0].astype(float)
     pivot = .5*(vertices.min(0)+vertices.max(0))
     p = start[:3,:3] @ pivot+start[:3,3]
     velocity = (p-before[:3,:3]@pivot-before[:3,3])/dt
@@ -90,6 +134,28 @@ def prepare(anchors,profile):
                 feet.append((pose[i] @ anchors['bind'][i])[1,3]-h)
     local = vertices-pivot
     floor = min(min(feet,default=0.),p[1]+np.min(local@start[1,:3]))
+    if held is not None:
+        from .prop_body import character_track
+        from .prop_floor import release_velocity,ball_release_velocity,ball_radius,simulate
+        from .prop_motion import timing
+        source = frames_for(anchors)
+        sphere = ball_radius(local) if 'custom' in prop else None
+        try:
+            if sphere is not None:
+                floor=_ball_floor(anchors,source,frame,fps,floor)
+            body = character_track(anchors,profile,source,frame,pose,fps)
+        finally:
+            del source
+        velocity,spin=(ball_release_velocity if sphere is not None else release_velocity)(held,pivot,fps)
+        active = timing(anchors,prop,fps)[frame,:2]>.01
+        grace = np.flatnonzero(active)+1
+        poses=simulate(start,vertices,floor,velocity,spin,fps,anchors['frames']-frame,
+                       body=body,faces=display_geometry(prop)[1],grace=grace,sphere=sphere)
+        anchors['_fall'] = prop,profile,poses,pose
+        return
+    if 'throw_arc' in prop:
+        anchors['_fall'] = prop,profile,arc_poses(start,vertices,floor,prop['throw_arc']),pose
+        return
     gravity = 9.81
     # Compute only the moving part once. A seek past the impact returns
     # the final resting matrix directly, even on very long captures.
@@ -129,6 +195,59 @@ def falling(anchors,prop,frame):
     if current is not prop:
         raise ValueError('Evaluate the released pose before drawing the prop.')
     return poses[min(frame-prop['drop_frame'],len(poses)-1)].copy()
+
+
+def release_blend(anchors, profile, frame, goals):
+    """Blend from the last local grip correction, not from the falling mesh."""
+    from .animation_layers import preview_frame
+    from .contact_lock import frames_for
+    from .easy import FINGERS
+    from .full_body_ik import _basis, _quat, _weighted_turn
+    from .prop_motion import HANDS, _smooth, timing
+    prop = profile['prop']
+    drop = prop['drop_frame']
+    fps = profile.get('contacts', {}).get('fps', 30.)
+    # About 1/5 second, and identical at ordinary video frame rates in time.
+    duration = max(3, round(.20*fps))
+    elapsed = frame-drop
+    if not 0 < elapsed < duration:
+        return {}
+    fall = anchors.get('_fall')
+    if fall is None or fall[0] is not prop or fall[1] is not profile:
+        return {}
+    cached = anchors.get('_release_blend')
+    if cached is None or cached[0] is not fall:
+        neutral = {k:v for k,v in profile.items() if k != 'prop'}
+        ref = {k:v for k,v in anchors.items() if not k.startswith('_')}
+        source = frames_for(ref)
+        free = preview_frame(source[drop], drop, ref, neutral)
+        bind = anchors['bind']
+        free, held = free[:len(bind)] @ bind, fall[3][:len(bind)] @ bind
+        roles, parents = anchors['roles'], anchors['parents']
+        weights = timing(anchors, prop, fps)[drop, :2]
+        offsets = {}
+        for hand, weight in zip(HANDS, weights):
+            if weight <= .01:
+                continue
+            side = hand[:-4]
+            names = [side+'Arm', side+'ForeArm', hand]
+            names.extend(r for r in FINGERS if r.startswith(side))
+            for role in names:
+                if role not in roles:
+                    continue
+                i = roles[role]
+                j = parents[i]
+                u, v = free[i, :3, :3], held[i, :3, :3]
+                if j >= 0:
+                    u = np.linalg.solve(free[j, :3, :3], u)
+                    v = np.linalg.solve(held[j, :3, :3], v)
+                turn = _basis(u).T @ _basis(v)
+                if np.max(np.abs(turn-np.eye(3))) > 1e-6:
+                    offsets[role] = hand, turn
+        cached = anchors['_release_blend'] = fall, offsets
+    weight = 1.-_smooth(elapsed/duration)
+    return {role: _quat(_weighted_turn(np.eye(3), turn, weight))
+            for role, (hand, turn) in cached[1].items() if hand not in goals}
 
 
 def let_go(posed, frame, anchors, profile, goals):

@@ -11,6 +11,7 @@ RU = {
     'Contact with': 'Контакт с', 'Object FBX export complete.': 'Объект экспортирован в FBX.',
     'File': 'Файл',
     'Help': 'Справка',
+    'New Project': 'Новый проект',
     'Open Video...': 'Открыть видео…',
     'Open Project...': 'Открыть проект…',
     'Open Video': 'Открыть видео',

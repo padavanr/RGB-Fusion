@@ -3,9 +3,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QLineEdit,QTreeWidget,QTreeWidgetItem,
     QDialogButtonBox,QCheckBox)
-from .retarget.easy import ROLES,NAMES,suggest,validate
+from .retarget.easy import ROLES,NAMES,FINGERS,PROP_ROLES,suggest,validate
 from .language import localized as L
 
+
+ROWS = (*ROLES,*PROP_ROLES)
 
 def _mapping_error(error):
     """Localize the shared validator's diagnostics while keeping FBX names intact."""
@@ -24,6 +26,10 @@ def _mapping_error(error):
         return L('Check the bone hierarchy: ', 'Проверьте иерархию костей: ') + message.removesuffix(hierarchy)
     if ' → ' in message and ' + ' in message:
         return L('Bone assigned twice: ', 'Кость назначена дважды: ') + message
+    if message == 'Assign the prop root and at least one grip bone.':
+        return L(message,'Назначьте корень реквизита и хотя бы одну кость хвата.')
+    if message == 'Grip bones must be under the prop root, outside the body mapping.':
+        return L(message,'Кости хвата должны быть под корнем реквизита, вне маппинга тела.')
     return message
 
 
@@ -61,15 +67,18 @@ class EasyDialog(QDialog):
         layout.addWidget(instructions)
         row = QHBoxLayout()
         layout.addLayout(row,1)
-        self.table = QTableWidget(len(ROLES),2)
+        self.table = QTableWidget(len(ROWS),2)
         self.table.setHorizontalHeaderLabels([L('Motion role','Исходная кость'),L('Character bone','Кость персонажа')])
         self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        for i,role in enumerate(ROLES):
-            self.table.setItem(i,0,QTableWidgetItem(role))
+        for i,role in enumerate(ROWS):
+            labels = {'PropRoot':L('Prop root (optional)','Корень реквизита (необязательно)'),
+                      'PropGripLeft':L('Left grip bone','Кость хвата левой руки'),
+                      'PropGripRight':L('Right grip bone','Кость хвата правой руки')}
+            self.table.setItem(i,0,QTableWidgetItem(labels.get(role,role)))
         row.addWidget(self.table,6)
         right = QVBoxLayout()
         row.addLayout(right,5)
@@ -126,15 +135,15 @@ class EasyDialog(QDialog):
         if i < 0:
             return
         if bone:
-            self.chosen[ROLES[i]] = bone
+            self.chosen[ROWS[i]] = bone
         else:
-            self.chosen.pop(ROLES[i],None)
+            self.chosen.pop(ROWS[i],None)
         self.refresh()
-        if bone and self.next.isChecked() and i+1<len(ROLES):
+        if bone and self.next.isChecked() and i+1<len(ROWS):
             self.table.selectRow(i+1)
 
     def refresh(self):
-        for i,role in enumerate(ROLES):
+        for i,role in enumerate(ROWS):
             item = QTableWidgetItem(self.chosen.get(role,'—'))
             if role in NAMES and role not in self.chosen:
                 item.setForeground(Qt.darkYellow)
@@ -145,5 +154,5 @@ class EasyDialog(QDialog):
             self.status.setText(_mapping_error(error))
             self.ok.setEnabled(False)
         else:
-            self.status.setText(L('Body 22/22 · Fingers ','Кости тела 22/22 · Кости пальцев ')+str(len(self.chosen)-22)+'/30')
+            self.status.setText(L('Body 22/22 · Fingers ','Кости тела 22/22 · Кости пальцев ')+str(sum(r in self.chosen for r in FINGERS))+'/30')
             self.ok.setEnabled(True)

@@ -11,7 +11,7 @@ import subprocess
 from urllib.parse import urlsplit
 
 
-VERSION = '5.1.0'
+VERSION = '5.1.1'
 PUBLIC_KEY = ('4543533120000000c89655d234b1835fa727e654d72da8dc28b735b20507607adeeb601f69250734'
               'a3a080e2aebd93410331645748b6e1a18686a1734b28805612ae656745e842e4')
 RELEASES = 'https://github.com/padavanr/RGB-Fusion/releases/'

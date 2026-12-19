@@ -98,6 +98,33 @@ class CustomPropTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prop_mesh.geometry(dict(prop,placement=dict(edit,**change)))
 
+    def test_independent_rotation_keeps_sockets_and_matches_export(self):
+        placement = dict(scale=1.2,angles=[12.,25.,-9.],offset_cm=[3.,5.,-7.])
+        base = dict(self.prop,placement=placement,keys=[[0,'right']],motion='follow',
+                    angles=[0.]*3,offset_cm=[0.]*3,surface_fit=True)
+        angles = [0.,0.,90.]
+        edited = json.loads(json.dumps(dict(base,model_angles=angles)))
+        prop_motion.validate(edited,1)
+        for hand in (0,1):
+            np.testing.assert_array_equal(prop_motion.socket_frame(base,hand,1),
+                                          prop_motion.socket_frame(edited,hand,1))
+        v = prop_mesh.geometry(base)[0]
+        np.testing.assert_array_equal(prop_mesh.geometry(edited)[0],v)
+        pivot = np.asarray(placement['offset_cm'])*.01
+        expected = (v-pivot) @ prop_motion._rotation(angles).T+pivot
+        with patch.object(prop_motion,'transform',return_value=np.eye(4)):
+            before = prop_view.place(None,0,({},base))
+            after = prop_view.place(None,0,({},edited))
+            self.assertNotEqual(before[0]['key'],after[0]['key'])
+            np.testing.assert_array_equal(before[1],after[1])
+            np.testing.assert_allclose(prop_view.mesh(after)[0],expected,atol=1.e-6)
+        with patch.object(prop_export,'_mesh',side_effect=lambda name,data,*args:data):
+            baked, = prop_export.add_meshes(None,edited,None,{'RGB_Prop':None},[])
+        np.testing.assert_allclose(baked[0],expected,atol=1.e-6)
+        for invalid in ([0.,float('nan'),0.],[0.,0.,181.],[0.,10.]):
+            with self.assertRaisesRegex(ValueError,'independent model rotation'):
+                prop_motion.validate(dict(edited,model_angles=invalid),1)
+
     def test_material_count_bounded_on_gradient(self):
         rng = np.random.default_rng(42)
         faces = np.arange(600).reshape(-1,3)

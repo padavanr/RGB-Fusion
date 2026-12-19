@@ -5,6 +5,28 @@ from .mapping import NAMES, PARENTS, VRM, body_trajectory_root
 FINGERS = [side+'Hand'+digit+str(n) for side in ('Left','Right')
            for digit in ('Thumb','Index','Middle','Ring','Pinky') for n in (1,2,3)]
 ROLES = NAMES + FINGERS
+PROP_ROLES = ('PropRoot','PropGripLeft','PropGripRight')
+
+
+def validate_prop_mapping(parents, chosen):
+    result = {key:chosen[key] for key in PROP_ROLES if key in chosen}
+    if not result:
+        return result
+    root = result.get('PropRoot')
+    if not root or len(result)<2 or any(b not in parents for b in result.values()):
+        raise ValueError('Assign the prop root and at least one grip bone.')
+    def below(bone):
+        seen = set()
+        while bone and bone not in seen:
+            if bone==root:
+                return True
+            seen.add(bone)
+            bone = parents[bone]
+        return False
+    if not all(below(b) for b in result.values()) or any(
+            below(b) for key,b in chosen.items() if key not in PROP_ROLES):
+        raise ValueError('Grip bones must be under the prop root, outside the body mapping.')
+    return result
 LIMBS = {'UpLeg': ('thigh','upperleg','upleg','hip'), 'Leg': ('calf','shin','lowerleg','leg','knee'),
          'Foot': ('foot','ankle'), 'ToeBase': ('ball','toe','toebase','toes'),
          'Shoulder': ('clavicle','shoulder','collar'), 'Arm': ('upperarm','arm'),
@@ -114,13 +136,14 @@ def validate(parents, chosen):
         raise ValueError('Missing / Не назначены: '+', '.join(missing))
     used = {}
     for role, bone in chosen.items():
-        if role not in ROLES or bone not in parents:
+        if role not in (*ROLES,*PROP_ROLES) or bone not in parents:
             raise ValueError('Unknown bone: '+str(bone))
         if bone in used:
             raise ValueError(f'{bone} → {used[bone]} + {role}')
         used[bone] = role
     body = [chosen[r] for r in NAMES]
-    body_trajectory_root(parents, chosen.values())
+    validate_prop_mapping(parents, chosen)
+    body_trajectory_root(parents, [b for role,b in chosen.items() if role in ROLES])
     for i, role in enumerate(ROLES):
         if not i or role not in chosen:
             continue
