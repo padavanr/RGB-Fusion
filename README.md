@@ -1,8 +1,8 @@
 # <img src="assets/rgbmocap-icon.png" width="46" alt=""> RGB Fusion
 
-**[Download RGB Fusion 5.1 for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe)** · 629.5 KiB · [Release notes and SHA-256](docs/RELEASE_5_1.md) · [Русский](docs/FUSION_RU.md)
+**[Download RGB Fusion 5.1.1 for Windows](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.1/RGB.Fusion.Update.exe)** · 721 KiB · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.1) · [Русский](docs/FUSION_RU.md)
 
-[First take](#first-take) · [Props in motion](#props-in-motion) · [Motion samples](#motion-samples) · [Characters](docs/FUSION_EN.md#characters) · [Test results](docs/TESTS.md) · [Author and support](#author-and-support)
+[What’s new](#whats-new-in-511) · [First take](#first-take) · [Props in motion](#props-in-motion) · [Motion samples](#motion-samples) · [Characters](docs/FUSION_EN.md#characters) · [Test results](docs/TESTS.md) · [Author and support](#author-and-support)
 
 Turn a video into an animated character. Pick your rig, run the capture and review the motion on a floor grid. If the performer is holding something, load your own model and check how it sits in their hands. Export the character and the prop together as one FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
@@ -10,11 +10,23 @@ Turn a video into an animated character. Pick your rig, run the capture and revi
 
 [Watch the full grip demo in English · 24 s · 1080p](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4) · [Download MP4](https://raw.githubusercontent.com/padavanr/RGB-Fusion/715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
 
+## What's new in 5.1.1
+
+- **New project** — Start another take without restarting Fusion. Use **File → New Project** or press **Ctrl+N**.
+- **Support height** — In **Multi Level** correction, set the height of existing foot contacts for a frame range. Use it when the performer steps onto a platform or lands on a different level.
+- **Prop release and grip** — Rotate an imported model without moving the hands, or map grip bones already in the character rig. Use **Release both hands here** on the first frame without a grip. **Release from motion** is experimental.
+- **Animation layers** — After transfer, open **Edit animation**. Add a layer, move an IK pivot on the character or prop, and press **S** to set a key. At **0%** weight, the layer has no effect on the take. Undo with **Ctrl+Z**.
+- **Character Creator** — Improved eye and mouth morph mapping on compatible rigs.
+
+[Full 5.1.1 notes](docs/RELEASE_5_1_1.md)
+
 ## First take
 
-**Already have 5.0.0?** Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe) and drop the folder containing `RGB Fusion.exe` and `App` into the window. Click **Install 5.1.0**. Keep your existing models, projects and settings. No archive download is needed.
+**Already on 5.1.0?** Open **Help → RGB Fusion updates → Check for updates**. Install the patch and restart Fusion. Your models, projects and settings stay in place.
 
-**Installing for the first time?** In the same window, choose the [base ZIP](docs/PUBLIC_BETA.md#downloads) option. The downloader assembles and verifies the 68.36 GB offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive, then select that folder in the update window and install 5.1.0.
+**Still on 5.0.0?** Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.1/RGB.Fusion.Update.exe) and drop the folder containing `RGB Fusion.exe` and `App` into the window. Click **Install 5.1.1**. No archive download is needed.
+
+**Installing for the first time?** In the same window, choose the [base ZIP](docs/PUBLIC_BETA.md#downloads) option. The downloader assembles and verifies the 68.36 GB offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive, then select that folder in the update window and install 5.1.1.
 
 Use Windows x64, a current NVIDIA driver and OpenGL 4.3. Allow **100 GB of free space** in addition to the ZIP. GitHub’s **Code → Download ZIP** contains only the source files.
 
@@ -80,7 +92,7 @@ The left column shows the recording. Open a character preview for the full 1080p
 
 ## Known limitations
 
-Check the direction of a hidden blade and the timing of fast grip changes. If the performer puts a prop down, it can keep following the hand. Each take supports one prop. Wrapped or hidden fingers can open during a punch. Hands may still intersect a custom mesh. Check fast landings, jump height and travel in depth before using the take. The [FBX round trip](docs/TESTS.md#fbx-round-trip) checks how closely a pose survives export and reimport. Compare the motion with the recording to judge the capture itself.
+Check the direction of a hidden blade and the timing of fast grip changes. If the performer puts a prop down, mark the release frame yourself so it doesn’t keep following the hand. Each take supports one prop. Wrapped or hidden fingers can open during a punch. Hands may still intersect a custom mesh. Check fast landings, jump height and travel in depth before using the take. The [FBX round trip](docs/TESTS.md#fbx-round-trip) checks how closely a pose survives export and reimport. Compare the motion with the recording to judge the capture itself.
 
 ## Author and support
 
