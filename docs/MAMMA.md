@@ -449,8 +449,8 @@ The verified runtime is stored in an immutable generation under
 `runtime_mamma/`, referenced by `.setup/mamma-runtime.json`. It is configured for
 this installation's paths; copying that folder alone is not a supported setup
 method. For development environments and detailed checks, see
-[the agent installation/native-build runbook](MAMMA_AGENT_SETUP.md),
-[Build from source](BUILD.md) and [Validation](VALIDATION.md).
+[Optional MAMMA runtime](BUILD.md#optional-mamma-runtime) and
+[Validation](VALIDATION.md).
 
 ## Citation
 

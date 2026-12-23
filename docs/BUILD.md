@@ -248,9 +248,9 @@ high-FPS clip, and Default discovery after switching back.
 
 ## Optional MAMMA runtime
 
-Follow the [agent installation and native-build runbook](MAMMA_AGENT_SETUP.md)
-for prerequisite checks, staged/manual builds, CUDA tests and recovery. For
-ordinary use, prefer the automated setup over manually assembling packages.
+Check the [MAMMA prerequisites](MAMMA.md#before-installing) before running
+[automated setup](MAMMA.md#install-the-runtime). For build or verification
+failures, see [troubleshooting](MAMMA.md#updates-and-troubleshooting).
 
 `Setup_MAMMA.cmd` calls `tools/setup_mamma.py` after license acceptance.
 `installer/mamma-runtime-lock.json` pins Python 3.11.17, PyTorch 2.7.1+cu128,
