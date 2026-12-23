@@ -1,7 +1,7 @@
 """Build a fresh app/Setup from this source tree, without a prior release."""
 from pathlib import Path
 import argparse,json,os,shutil,subprocess,sys
-from runtime_support import ROOT,run,sha,application_version,cache_dependency_files
+from runtime_support import ROOT,run,sha,application_version,cache_dependency_files,local_workspace_note
 from stage_assets import stage
 from build_setup import build as setup
 from build_character_runtime import discover as discover_blender,stage as stage_blender
@@ -21,7 +21,9 @@ def copy_tree(source,dest):
     excluded={'__pycache__','.git','checkpoints','ckpts','outputs','inputs','cache','.cache','build','dist','bin','tests','experiments'}
     forbidden={'.pt','.pth','.ckpt','.safetensors','.onnx','.npz','.npy','.pkl','.mp4','.avi','.fbx','.bvh','.blend','.exe','.dll','.pyd','.pyc','.pyo'}
     def ignore(folder,names):
-        return [n for n in names if n.lower() in excluded or (Path(folder)/n).is_symlink() or (Path(n).suffix.lower() in forbidden and (Path(folder)/n).resolve() not in allowed) or n.lower() in {'agents.md','claude.md','gemini.md','codex.md'}]
+        return [n for n in names if n.lower() in excluded or local_workspace_note(n)
+                or (Path(folder)/n).is_symlink()
+                or (Path(n).suffix.lower() in forbidden and (Path(folder)/n).resolve() not in allowed)]
     shutil.copytree(source,dest,ignore=ignore,dirs_exist_ok=True)
 
 def main():

@@ -10,8 +10,16 @@ import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import subprocess
+import sys
 import tempfile
 import zipfile
+
+if __package__:
+    from .runtime_support import local_workspace_note
+else:
+    # A direct invocation with python -I omits the script directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from runtime_support import local_workspace_note
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +54,7 @@ def sources():
         if (not name or name != rel.as_posix() or name.startswith('/')
                 or '\\' in name or ':' in name or '..' in rel.parts
                 or PureWindowsPath(name).is_reserved() or key in names
+                or local_workspace_note(rel)
                 or any(part.endswith((' ', '.')) for part in rel.parts)
                 or key.split('/')[0] in {'.git', 'config', 'cache', 'projects', 'models',
                                          'character_scenes', '.setup', 'logs'}

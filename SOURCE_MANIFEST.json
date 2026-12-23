@@ -11,13 +11,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 3305,
-      "sha256": "ee1372724f96d9d3666eea71ddf29fa8ae35aaa542f59c7e2053d2f10f5871ae"
-    },
-    {
-      "path": "AGENTS.md",
-      "bytes": 3628,
-      "sha256": "49b8dacf88b7e2cf0aa5044ea8080ada398ec3785aeea62e3d9b2d031323a850"
+      "bytes": 3450,
+      "sha256": "8e5abd0f8460d2df9932d518bfe2a769249bd48983b7bc1f9365a05120d891a9"
     },
     {
       "path": "LICENSE",
@@ -220,14 +215,9 @@
       "sha256": "07862167231b852f6b9105b210266868885bee8eb873438b12e2c16ba7e7981c"
     },
     {
-      "path": "docs/AGENT_GUIDE.md",
-      "bytes": 124597,
-      "sha256": "757896eb56bce49c724db0227e315996d7ca5e46694bc9f301bae78f9a77a83f"
-    },
-    {
       "path": "docs/BUILD.md",
-      "bytes": 19844,
-      "sha256": "d876e25b05618c0ab187f7f121736b89034e8aff332f1518d21ff0efbd9d2816"
+      "bytes": 19834,
+      "sha256": "bb0174eb1c1b41245c3810759baa52a877cc1ce65ce802807dd23616c6c07d47"
     },
     {
       "path": "docs/BUILD_FROM_SOURCE.md",
@@ -261,8 +251,8 @@
     },
     {
       "path": "docs/FUSION_RU.md",
-      "bytes": 53326,
-      "sha256": "ca75bb63d77ec7210d5eaee4218764293fd3baf27bc6a163515a42282e4ddd55"
+      "bytes": 53197,
+      "sha256": "9397b68c51f1756f0a2e39a27e1114298cecaff12ac850c9a1eb88938fed2e6d"
     },
     {
       "path": "docs/FUSION_UPDATES.md",
@@ -271,13 +261,8 @@
     },
     {
       "path": "docs/MAMMA.md",
-      "bytes": 28671,
-      "sha256": "bb01dafa7b40312cbbee6381ce24d41a4c8c02b5237f1d286a76c3ce7e4269f6"
-    },
-    {
-      "path": "docs/MAMMA_AGENT_SETUP.md",
-      "bytes": 22437,
-      "sha256": "d1c41172268f4447b084f467faa3aad721736ed19b44d62105c0804a14733cfc"
+      "bytes": 28630,
+      "sha256": "e4e362befefe9d1a99f1da07ad5e17b9a7d18ebc30fe038c25e80266a5c989c0"
     },
     {
       "path": "docs/PERFORMANCE.md",
@@ -331,8 +316,8 @@
     },
     {
       "path": "docs/VALIDATION.md",
-      "bytes": 203134,
-      "sha256": "c4fa0c62eb04625c0c5ba882176b70307201b8179be9ea93c318b229f442773b"
+      "bytes": 203088,
+      "sha256": "b51ae6da9d6720fc3c8ab8aa3f7b0ead546a9871140323f73697ec9c6c8cf875"
     },
     {
       "path": "docs/images/blender-bone-stream-ui.png",
@@ -561,8 +546,8 @@
     },
     {
       "path": "docs/models/PROMPTHMR.md",
-      "bytes": 26269,
-      "sha256": "51a364667e348236a1a77f7e5344f81a7128773f855308fc53d9f5a92fd352ef"
+      "bytes": 25934,
+      "sha256": "b1fdb6a264b6248ca978dd321f02318ffcc751b34f79faf380fdfff952878610"
     },
     {
       "path": "docs/models/README.md",
@@ -7331,8 +7316,8 @@
     },
     {
       "path": "third_party/FlowHMR/README.md",
-      "bytes": 6150,
-      "sha256": "4ecb9de807e8a8d99fdf864acb667f6063d0fc734934d1fbb47ee9edaa45eb42"
+      "bytes": 6415,
+      "sha256": "032a67e72460da6ccd82c28b8edea939e3e02bd7b1a93628ad9240e70ea6a004"
     },
     {
       "path": "third_party/FlowHMR/RGB_MOCAP_PROVENANCE.json",
@@ -7351,8 +7336,8 @@
     },
     {
       "path": "third_party/FlowHMR/configs/README.md",
-      "bytes": 198,
-      "sha256": "c0d30af5e921bc81eb67e16f49bd2314715b083971aba7a302c5abe8f28876bc"
+      "bytes": 402,
+      "sha256": "a3b2271de776a41d7ac1536b3bca5312fbacb6b0b1bc2ddd2439d561c2cec5b0"
     },
     {
       "path": "third_party/FlowHMR/configs/accelerate/config_ddp.yaml",
@@ -10086,8 +10071,8 @@
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/README.md",
-      "bytes": 6972,
-      "sha256": "2687e8facbf78df165641c64c4c145062e947ecb095534fab79d6a8746987f5c"
+      "bytes": 6591,
+      "sha256": "34e6168ed1f0486602d0ec8533c3217ad260ac4f54de7a6435ddb19ba87e0f72"
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/__init__.py",
@@ -10221,8 +10206,8 @@
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/dataset_preparation/README.md",
-      "bytes": 5244,
-      "sha256": "463622dc1ad248713789bae471e86c6c842204ed5166ac9a0bf609c3918e2267"
+      "bytes": 1665,
+      "sha256": "7d1f0eff06ff21a6e7e41a7b13c103e659d67a52ab6024160b2e64b4c9014440"
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/dataset_preparation/visualize_dataset_template.py",
@@ -14911,8 +14896,8 @@
     },
     {
       "path": "tools/build_character_runtime.py",
-      "bytes": 3265,
-      "sha256": "8c920c0422b50f059ec3f396a4fd574442832ee03057f200283db524c762d6bc"
+      "bytes": 3492,
+      "sha256": "c8fda306f40f5f590e828e98cb9929fb9d0465e97bd1a5fe16714d2ad9728b6b"
     },
     {
       "path": "tools/build_launcher.py",
@@ -14926,13 +14911,13 @@
     },
     {
       "path": "tools/build_release.py",
-      "bytes": 6719,
-      "sha256": "9572ae86aea8d6f71a9065d69ccdd41c20ba092ccbddfde59432c000a84034d4"
+      "bytes": 6734,
+      "sha256": "5c7cbdda934ef3514d042b4231091e20229c793c8fe94738a08d7c3f92298815"
     },
     {
       "path": "tools/build_setup.py",
-      "bytes": 5006,
-      "sha256": "14315f9b1017ec76595f310a41a32c347faec556ba894a29938407ddbdba720f"
+      "bytes": 5185,
+      "sha256": "851ceee9e79ec879f13707d17a5ff57508de548020f338ee7c5c99bbfd15ab88"
     },
     {
       "path": "tools/build_ue5_mannequin_bundle.py",
@@ -14941,8 +14926,8 @@
     },
     {
       "path": "tools/check_source.py",
-      "bytes": 4077,
-      "sha256": "de4e466aa1a015e480bafe8c45daf65157e77418bf368d7d07d9981af8572a3a"
+      "bytes": 4026,
+      "sha256": "89a6f333362b8633c0d3c6414af1b2aa98f4280c204bb346fbcc69431928e3c4"
     },
     {
       "path": "tools/configure_mamma.py",
@@ -14986,8 +14971,8 @@
     },
     {
       "path": "tools/package_public_beta.py",
-      "bytes": 5977,
-      "sha256": "e5c65201fdaa47f6cd7f1a69dabe1272a6e74e4cb917f43e9c834c63b003cea7"
+      "bytes": 6293,
+      "sha256": "f55bf88438afebffba6ea7444bfc47d946e84843c7b763d855ebbf603ed5236c"
     },
     {
       "path": "tools/package_unreal_plugin.py",
@@ -15031,8 +15016,8 @@
     },
     {
       "path": "tools/runtime_support.py",
-      "bytes": 3496,
-      "sha256": "f94692268dcc654ebe21d62302fd1714730af98bd4084c51b27f36215069c01a"
+      "bytes": 4051,
+      "sha256": "edbc0faa3dd887c37e8ee54a9ebd30f27a544949e7d8f6fe1b6ab4f09fecd4cb"
     },
     {
       "path": "tools/runtime_verification.py",

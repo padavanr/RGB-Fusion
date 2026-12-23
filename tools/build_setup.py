@@ -1,7 +1,7 @@
 """Build Setup directly from fresh application files; no previous release needed."""
 from pathlib import Path
 import argparse,hashlib,json,shutil,struct,subprocess,zipfile
-from runtime_support import ROOT,prepared_lock,find_uv,sha,application_version,cache_dependency_files
+from runtime_support import ROOT,prepared_lock,find_uv,sha,application_version,cache_dependency_files,local_workspace_note
 
 def build(app,output,work,uv=None):
     app=Path(app).resolve();output=Path(output).resolve();work=Path(work).resolve();work.mkdir(parents=True,exist_ok=True)
@@ -18,6 +18,7 @@ def build(app,output,work,uv=None):
             if not p.is_file():continue
             if '__pycache__' in p.relative_to(app).parts or p.suffix.lower() in {'.pyc','.pyo'}:continue
             relative=p.relative_to(app).as_posix()
+            if local_workspace_note(relative):raise ValueError('Local workspace file in application payload: '+relative)
             if relative.split('/')[0] in {'models','projects','runtime','runtime_flow','runtime_hand','runtime_htd','runtime_exmr'}:raise ValueError('User/runtime data in application payload')
             manifest.append(dict(path=relative,bytes=p.stat().st_size,sha256=sha(p)));z.write(p,'app/'+relative)
         z.writestr('app-manifest.json',json.dumps(dict(files=manifest),indent=2))
@@ -27,7 +28,7 @@ def build(app,output,work,uv=None):
         z.write(work/'resources/runtime-lock.json','runtime-lock.json')
         for name in sorted({p['bundled'] for g in lock['groups'] for p in g['packages'] if p.get('bundled')}):z.write(work/'resources'/name,name)
         for p in (ROOT/'installer/licenses').iterdir():
-            if p.is_file():z.write(p,'licenses/'+p.name)
+            if p.is_file() and not local_workspace_note(p.name):z.write(p,'licenses/'+p.name)
     summary={k:lock[k] for k in ['version','download_bytes','installed_bytes_estimate','fresh_free_bytes_required','id']}
     character_bytes=sum(row['bytes'] for row in manifest if row['path'].startswith('runtime_character/'))
     summary['installed_bytes_estimate']+=character_bytes

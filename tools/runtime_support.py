@@ -4,6 +4,17 @@ import hashlib,json,os,re,subprocess,sys,zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 
+# Keep local workspace notes out of every distribution, including builds
+# prepared from extracted sources, where Git ignore rules are unavailable.
+_LOCAL_NOTES = frozenset({
+    'agents.md', 'agents.override.md', 'agent_guide.md', 'mamma_agent_setup.md',
+    'project_context.md', 'claude.md', 'claude.local.md', 'codex.md', 'gemini.md',
+    '.agents', '.claude', '.codex', '.gemini',
+})
+
+def local_workspace_note(relative):
+    return any(part.casefold() in _LOCAL_NOTES for part in Path(relative).parts)
+
 def cache_dependency_files(root):
     """Keep historical worker receipt inputs, without using them to install packages."""
     root=Path(root)
@@ -36,7 +47,7 @@ def prepared_lock(work):
         wheel=work/name;wheel.parent.mkdir(parents=True,exist_ok=True)
         with zipfile.ZipFile(wheel,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
             for p in sorted(source.rglob('*')):
-                if not p.is_file() or p.name=='SOURCE_WHEEL.json':continue
+                if not p.is_file() or p.name=='SOURCE_WHEEL.json' or local_workspace_note(p.relative_to(source)):continue
                 info=zipfile.ZipInfo(p.relative_to(source).as_posix(),date_time=(1980,1,1,0,0,0))
                 info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o644<<16
                 z.writestr(info,p.read_bytes())

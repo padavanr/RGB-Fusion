@@ -1,7 +1,7 @@
 """Check source checkout composition without installing or running AI models."""
 from pathlib import Path
 import ast,hashlib,json,os,re,subprocess,sys
-from runtime_support import cache_dependency_files
+from runtime_support import cache_dependency_files,local_workspace_note
 
 ROOT=Path(__file__).resolve().parents[1]
 SKIP={'.git','__pycache__','.bootstrap','.runtime','.cache','.setup','.venv','.venv-flow','.venv-hand','.venv-htd','.venv-exmr','build','dist','releases','models','projects','cache','character_scenes','.build-inputs','runtime','runtime_gui','runtime_flow','runtime_hand','runtime_htd','runtime_exmr','runtime_character','runtime_mamma'}
@@ -30,6 +30,7 @@ def main():
         if not p.is_file():
             errors.append('Missing source file: '+str(p.relative_to(ROOT)));continue
         r=p.relative_to(ROOT);count+=1
+        if local_workspace_note(r):errors.append('Local workspace file: '+str(r))
         if r.as_posix() in auxiliary:
             expected=auxiliary[r.as_posix()]
             if expected['bytes']!=p.stat().st_size or expected['sha256']!=hashlib.sha256(p.read_bytes()).hexdigest():errors.append('Changed auxiliary data: '+str(r))
@@ -38,7 +39,6 @@ def main():
             resource=resources.get(r.as_posix())
             if not resource or resource['sha256']!=hashlib.sha256(p.read_bytes()).hexdigest() or resource['bytes']!=p.stat().st_size:
                 errors.append('Generated or model payload: '+str(r))
-        if p.name.lower() in {'agents.md','claude.md','codex.md','gemini.md'} and r.as_posix()!='AGENTS.md':errors.append('AI instruction file: '+str(r))
         if p.suffix=='.py':
             try:ast.parse(p.read_text(encoding='utf-8-sig'),filename=str(r))
             except (SyntaxError,UnicodeError) as exc:errors.append(str(exc))

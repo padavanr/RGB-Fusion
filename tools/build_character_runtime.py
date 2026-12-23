@@ -1,7 +1,7 @@
 """Stage an independently acquired Blender 4.5 LTS; no AI environment is changed."""
 from pathlib import Path
 import json,os,re,shutil,subprocess,zipfile
-from runtime_support import ROOT,sha
+from runtime_support import ROOT,sha,local_workspace_note
 
 def discover(explicit=None):
     values=[explicit,os.environ.get('RGBMOCAP_BLENDER'),shutil.which('blender')]
@@ -26,7 +26,10 @@ def stage(executable,app):
     executable=Path(executable).resolve();app=Path(app).resolve()
     source=executable.parent;target=app/'runtime_character'
     if target.is_relative_to(source) or source.is_relative_to(target):raise ValueError('Blender source and staging must be separate folders')
-    shutil.copytree(source,target,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.pyo'),dirs_exist_ok=False)
+    ignore_cache=shutil.ignore_patterns('__pycache__','*.pyc','*.pyo')
+    def ignore(folder,names):
+        return ignore_cache(folder,names) | {name for name in names if local_workspace_note(name)}
+    shutil.copytree(source,target,ignore=ignore,dirs_exist_ok=False)
     # Retain OpenCC as editable source in Git; reconstruct its add-on wheel only
     # inside the ignored build staging folder. Standalone OpenCC source is also
     # on the add-on search path used by the character worker.
@@ -37,7 +40,7 @@ def stage(executable,app):
     wheel.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(wheel,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
         for p in sorted(wheel_source.rglob('*')):
-            if not p.is_file() or p.name=='SOURCE_WHEEL.json':continue
+            if not p.is_file() or p.name=='SOURCE_WHEEL.json' or local_workspace_note(p.relative_to(wheel_source)):continue
             entry=zipfile.ZipInfo(p.relative_to(wheel_source).as_posix(),date_time=(1980,1,1,0,0,0))
             entry.compress_type=zipfile.ZIP_DEFLATED;entry.external_attr=0o644<<16
             archive.writestr(entry,p.read_bytes())
