@@ -2,13 +2,31 @@
 
 [Home](../README.md) · [Русский](FUSION_RU.md) · [Test results](TESTS.md)
 
-## New projects and prop release
+## Standard workflow
 
-- **File → New Project** (`Ctrl+N`) clears the active workspace without restarting. Saved files and recent projects are kept. To retain unsaved work, cancel and use **Save Project As** first.
-- In the grip editor for a separately added prop, go to the **first frame without a hold**, choose **Set down** or **Drop**, then **Release both hands here**. Later grip keys remain stored for undo or **Remove release**, but they no longer influence the released item. **Reduce staff wrist bend** upgrades the solve for eligible older imported staff grips without silently changing existing projects.
-- Props are optional and are added after retargeting. An imported FBX or OBJ starts with a single leading hand. Add an explicit second-hand grip or a handoff only on the relevant timeline intervals. This does not change saved grip keys in older takes.
-- At a manual release, the prop detaches on the selected frame. Locally, the last arm and finger grip correction fades back to the captured pose over about 0.2 s, without dragging the hands after the falling prop. The default **Drop** mode uses floor contact. Choose **Set down** to keep the released item in place.
-- **Release from motion (experimental)** is opt-in. It uses the recent held transforms, the prop's estimated inertia and contact with the floor and simplified animated body capsules. There is no body reaction or exact skin collision. Preview and FBX use the same release path.
+**Open video → Choose character → Run RGB Fusion → Export FBX**
+
+Start here for ordinary capture and character transfer. The standard settings include [automatic pose alignment](#retargeting-and-the-t-pose-reference), [support height](#support-height), Character Creator face mapping and Easy FBX export checks.
+
+**File → New Project** (`Ctrl+N`) clears the active workspace without restarting. Saved files and recent projects are kept. To retain unsaved work, cancel and use **Save Project As** first.
+
+### Experimental post-processing
+
+In 5.1.3, **Help → Experimental → 5.1 post-processing** starts **off**. Select **What changes?** in the same menu for a summary. Wait for any processing or export to finish before changing the setting. Fusion remembers the choice for this installation across projects and restarts.
+
+| With the checkbox on | With the checkbox off |
+|---|---|
+| New transfers can use [adaptive arms and Pulse Auto](#automatic-motion-cleanup). | New transfers use the standard retargeting and contact corrections. |
+| Edit [props and grips](#props), [IK layers](#ik-pivot-correction-layers), pivots, influence and contact keys. | The additional editing controls are hidden. |
+| Saved layers and props contribute to the preview and character FBX. | The files stay in the project. Preview and character FBX skip those layers and props. |
+
+**Opening a 5.1.0–5.1.2 project?** Enable the checkbox before previewing or exporting earlier edits. The switch leaves previously baked motion in place. To change the bake, right-click the character, choose **Retarget** and select the source performer again. You can reuse the prepared capture.
+
+### Support height
+
+In **Multi Level**, enable foot correction and click **Apply Correction** to create contact intervals. Go to the landing, open **Support height…** below the timeline and choose the foot or both feet. Enter the frame range, including the last frame, and the absolute **World Y** in metres. For a 30 cm step above a floor at Y = 0, enter **0.30 m**. Click **Apply Correction** again.
+
+This adjusts existing RGB Fusion or FlowHMR foot contacts in both modes. Frames in the air stay free. Place range boundaries between contacts to avoid a sudden change. Use **Clear override for this range** in the same dialog to remove a height. **Reset Locks** resets contact timing and keeps height overrides.
 
 <a id="install"></a>
 
@@ -16,7 +34,9 @@
 
 Use **RGB Fusion.zip** for the ready-to-run Windows build. You need Windows x64, an NVIDIA GPU with a current driver and OpenGL 4.3 support. The extracted folder occupies about **80 GB**. We recommend **100 GB of free space** in addition to the ZIP. Allow extra space for large projects.
 
-[Download RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe) for 5.1.0. Check the SHA-256 in the [release notes](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.0). If Fusion is already extracted, skip to [updating your copy](#updating-an-extracted-500-installation).
+Already running **5.1.0–5.1.2**? Choose **Help → RGB Fusion updates → Check for updates…**. Save your project, install the update and restart Fusion.
+
+[Download RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe) for 5.1.3. Check the SHA-256 in the [release notes](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.3). If Fusion is already extracted, skip to [updating your copy](#updating-an-extracted-500-installation).
 
 For a first installation, use the ZIP option in the same window and choose **Save ZIP**. It assembles the original 68.36 GB offline archive and verifies it. To resume, choose the same path. If you have the ZIP, use it.
 
@@ -24,7 +44,7 @@ For a first installation, use the ZIP option in the same window and choose **Sav
 
 1. Extract the **entire archive** to a short, writable path on a local NTFS drive, such as `D:\Tools`. Use a new folder if you already have another version.
 2. Open `RGB Fusion` and read `Start here.txt`. Leave the `App` folder beside `RGB Fusion.exe`.
-3. Return to the update window, select the extracted folder and install 5.1.0.
+3. Return to the update window, select the extracted folder and install 5.1.3.
 4. Double-click `RGB Fusion.exe`. On first launch, Fusion checks the included model files and updates local paths for this folder. Let the check finish. All files for the included workflows are already in the archive.
 
 RGB Fusion starts in English. To use Russian, choose **Language → Русский** and restart the app. Your choice is saved in this copy of RGB Fusion.
@@ -35,14 +55,16 @@ The [release notes](PUBLIC_BETA.md#components-and-use) describe the included com
 
 ### Updating an extracted 5.0.0 installation
 
-Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.0/RGB.Fusion.Update.exe) and drop the folder that contains `RGB Fusion.exe` and `App` into the window. Check the counts and select **Install 5.1.0**. The first update is manual. It needs no additional download. Backups go to `App\.setup`. If interrupted, rerun the same patch. If a file differs from a known version, preserve your edits and check the folder.
+Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe) and drop the folder that contains `RGB Fusion.exe` and `App` into the window. Check the counts and select **Install 5.1.3**. The first update is manual. It needs no additional download. Backups go to `App\.setup`. If interrupted, rerun the same patch. If a file differs from a known version, preserve your edits and check the folder.
 
 After installation, **Help → RGB Fusion updates** shows the installed version. The patched Windows build enables two independent options by default.
 
 - **Check and download at startup** checks GitHub Releases in the background and downloads a small patch when a newer version is available. Fusion verifies the manifest signature, patch size and SHA-256. Projects and recordings stay on your computer. You can work offline as usual. Clear this option to prevent automatic network requests.
 - **Install on exit** applies the verified patch after you close Fusion normally. The new version takes effect on the next launch. A background update never closes your session.
 
-Use **Check for updates…** for a manual check. You can cancel a download from the same menu. Once the patch is ready, let processing finish, save your work, choose **Install … and exit…** and confirm. To postpone installation beyond this session, clear **Install on exit**.
+In 5.1.3, use **Help → Check for updates…** for a manual check. You can cancel a download from the same menu. Once the patch is ready, let processing finish, save your work, choose **Install … and exit…** and confirm. To postpone installation beyond this session, clear **Install on exit**.
+
+When running from a Windows source checkout, the manual command only checks the published version. Update the source using Git. [Update and recovery guide](FUSION_UPDATES.md#for-users)
 
 ### First take
 
@@ -66,7 +88,7 @@ Turn off **Follow Actor** and enable **Motion Path** to inspect travel against t
 
 ## Jumps and hands
 
-New takes use the corrections automatically. Opening a saved project preserves its motion. To apply updated tracking, process the original footage again. To apply character corrections, retarget the take again and inspect it on the target mesh.
+Standard jump and hand corrections run on new Fusion takes in both modes. Opening a saved project preserves the baked motion. To apply updated tracking, process the original footage again. To apply character corrections, retarget the take again and inspect it on the target mesh.
 
 - **Jumps.** Use a fixed camera and include the floor, takeoff and landing. The estimated [jump height](TESTS.md#jump-height) can change with frame rate. Check the second foot during [landing](TESTS.md#landings).
 - **Fingers.** Leave a few clear frames before a hand passes behind the body. Fusion can hold the last reliable finger pose while the wrist moves. The pose updates once the new grip is visible.
@@ -74,7 +96,7 @@ New takes use the corrections automatically. Opening a saved project preserves i
 
 ### Manual tracking of a straight handle
 
-For a typical capture, use [automatic grip fitting](#props). The steps below cover optional tracking of a Rod object.
+**Experimental** — Enable [5.1 post-processing](#experimental-post-processing) for handle profiles and automatic finger fitting. For a separately loaded prop, use [automatic grip fitting](#props). The steps below cover optional tracking of a Rod object.
 
 1. After processing the take, click **Track Object** and choose **Rod**. Mark the grip first, then the far tip and track the object.
 2. Right-click the object in the list. Enable **Fit Rod to Hand** on just one rod per performer. For multiple performers, choose the correct person under **Contact**.
@@ -95,7 +117,15 @@ Wait for the character to update after an edit. If needed, choose **Update chara
 
 In the offline build, **Choose character** offers the reconstructed RGB surface, UE5 Manny, UE5 Quinn, the UE4 Mannequin and Mixamo Xbot. The body files needed to display the RGB surface are included. See the [character terms](../assets/mannequins/NOTICE.md).
 
+### Retargeting and the T-pose reference
+
+Before transferring a Fusion take, the solver automatically aligns the character’s arms to the source T-pose reference. It rotates each upper arm and forearm into alignment, even when the arms start in an A-pose or bend at different angles. On new imports with four mapped finger bases per hand, Fusion also measures the palm plane to set forearm twist and wrist orientation. With older imports or missing finger data, the wrist follows the forearm. Reimport a compatible character to use palm alignment. Its bind pose, bone hierarchy and lengths stay intact. The first key contains captured movement. You do not need to add a T-pose frame to the recording.
+
+This alignment works with **5.1 post-processing** on or off. Retarget an existing take again to use it. Check the [bone mapping](#custom-fbx), especially on a custom rig. The direction of a bone alone cannot determine twist around its axis, and alignment cannot repair a missing or incorrect mapping. Review shoulder, elbow and wrist rotations after transfer.
+
 ### Automatic motion cleanup
+
+**Experimental** — Enable [5.1 post-processing](#experimental-post-processing) before transferring the motion.
 
 When retargeting the original Fusion capture to a mannequin or mapped FBX, Fusion compares elbow and wrist paths with the recording, accounting for the character's arm lengths and shoulder width. It adjusts a free arm only when both paths become more accurate and stay smooth. Wrist orientation and contact intervals are preserved.
 
@@ -119,6 +149,8 @@ Select Mixamo Xbot to preview a take immediately in the offline build. For anoth
 
 ## Props
 
+**Experimental** — Enable [5.1 post-processing](#experimental-post-processing) before mapping an embedded prop or editing a grip. This setting also controls whether props appear in the preview and character FBX.
+
 - To change the visible orientation of a separately loaded rigid prop, open **Edit grip**, enable **Rotate model only**, then drag a rotation ring (E) or enter XYZ angles. The hand pose and contact sockets stay fixed. The angle is saved with the take and carried into FBX. Use regular **Model** placement if the hands should follow the change.
 - To use a prop already skinned in a character FBX, map **Prop root** and one or both **grip bones** under it during FBX import. The socket's local Y points towards the thumb. In **Props**, select **Use rig prop**. It uses the authored grip frames and bakes the motion back to the original prop bone without creating another mesh or bone. One rigid prop is supported; the root must be unconnected and the grip bones are static markers under it.
 
@@ -134,6 +166,15 @@ Select Mixamo Xbot to preview a take immediately in the offline build. For anoth
 - Tap **D** to toggle hand linking or hold it during a drag to switch temporarily. With linking on, the prop moves with the holding hands. Turn it off to position one palm independently. Select **Model** to adjust mesh placement and scale. These offsets apply to the entire take.
 - **Esc** cancels a drag. **Ctrl+Z** undoes a change. **Ctrl+Y** restores it.
 
+<a id="new-projects-and-prop-release"></a>
+
+### Releasing a prop
+
+- Props are optional and are added after retargeting. An imported FBX or OBJ starts with a single leading hand. Add an explicit second-hand grip or a handoff only on the relevant timeline intervals. This does not change saved grip keys in older takes.
+- In the grip editor for a separately added prop, go to the **first frame without a hold**, choose **Set down** or **Drop**, then **Release both hands here**. Later grip keys remain stored for undo or **Remove release**, but they no longer influence the released item. **Reduce staff wrist bend** upgrades the solve for eligible older imported staff grips without silently changing existing projects.
+- At a manual release, the prop detaches on the selected frame. Locally, the last arm and finger grip correction fades back to the captured pose over about 0.2 s, without dragging the hands after the falling prop. The default **Drop** mode uses floor contact. Choose **Set down** to keep the released item in place.
+- **Release from motion (experimental)** is opt-in. It uses the recent held transforms, the prop's estimated inertia and contact with the floor and simplified animated body capsules. There is no body reaction or exact skin collision. Preview and FBX use the same release path.
+
 ### Review the motion
 
 In 5.1, Fusion accounts for both wrists when positioning a staff and uses the elbow and wrist to estimate sword tilt. It evaluates a short blade’s direction over the take. Check the grip when the hand is obscured.
@@ -144,13 +185,13 @@ Check **Reverse grip** on short blades. Fusion chooses one direction from the pa
 
 A bow follows the holding wrist as a rigid prop. Use a straight string modeled as geometry for shape recognition. For a staff or a long sword, check when hands come together or one lets go. If necessary, set a grip change at that frame.
 
-Saved takes with video tracks, string deformation or magazine animation still play. Loading a new model starts a hand-driven grip without inheriting those tracks or movements.
+With 5.1 post-processing enabled, saved takes with video tracks, string deformation or magazine animation still play. Loading a new model starts a hand-driven grip without inheriting those tracks or movements.
 
 ### Export to Maya
 
 When exporting your character to FBX, enable **Create prop joint** to bake motion onto a separate `RGB_Prop` joint under the character root. Export the skeleton with the mesh or just the animated skeleton. Check handoffs between frames in Maya.
 
-For Easy character FBX export, Blender reopens the temporary file and checks hierarchy, frame rate, key timing, bone transforms and the animated prop if included. A file that fails validation does not replace the target FBX. For credits and version, see **Help → About the authors…**.
+In both modes, Easy character FBX export uses Blender to reopen the temporary file and check hierarchy, frame rate, key timing, bone transforms and the animated prop if included. A file that fails validation does not replace the target FBX. For credits and version, see **Help → About the authors…**.
 
 ## Several performers
 
@@ -177,6 +218,10 @@ A test character retained its jaw animation and facial shapes after FBX export a
 
 Fusion recognizes [CC Standard 60+ and Extended 140+](https://www.reallusion.com/character-creator/list-of-standard-and-extended-expression-morphs.pdf) and legacy iClone 7 naming from the FBX morphs. The numbers refer to the character's expression library. Capture supplies up to 52 channels. A single channel can drive several morphs, such as the four areas of the lips. **Match by name** fills unassigned channels and keeps manual bindings. For rigs with separate eye or jaw bones, bind their local axes manually.
 
+
+## Animation editing
+
+**Experimental** — Enable [5.1 post-processing](#experimental-post-processing) and transfer the take to a supported character. In **Edit animation**, click a wrist or foot lock to key its state at the current frame. The contact lanes show lock and release keys separately. **S** records the pose and the selected contact state. A released wrist eases into a keyed regrip. Rotation keys use the short path across ±180° while preserving intentional full turns.
 
 ### IK Pivot correction layers
 

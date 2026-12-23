@@ -2,9 +2,23 @@
 
 ## For users
 
+**Already running 5.1.3?** Choose **Help → Check for updates…**.
+The same command is available in **Help → RGB Fusion updates** alongside
+the installed version and automatic update preferences. In **5.1.0–5.1.2**,
+open **Help → RGB Fusion updates → Check for updates…** to get 5.1.3.
+
+**Looking for saved layers or props after updating?** In 5.1.3,
+**Help → Experimental → 5.1 post-processing** starts off. Enable it to
+include those edits in previews and character FBX files. Turning it off
+keeps the saved files. To replace baked corrections, retarget the character
+again. [Which tools are affected?](FUSION_EN.md#experimental-post-processing)
+
+### Updating the original 5.0.0 archive
+
 The original Windows archive needs a one-time update. Close RGB Fusion, download
-`RGB.Fusion.Update.exe` from the [official releases](https://github.com/padavanr/RGB-Fusion/releases),
-check its SHA-256 against a value you trust and run it. Choose the extracted
+[RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe),
+check its SHA-256 against the [5.1.3 release](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.3)
+and run it. Choose the extracted
 folder containing `RGB Fusion.exe` and `App`. Keep the original ZIP. No second
 download of the full archive is required. The initial EXE is a bootstrap and
 its Windows publisher identity is not certified by the update manifest.
@@ -17,8 +31,10 @@ installed, the window reports zero changes.
 
 The full ZIP button is a separate first-install option. It downloads the
 original v5.0.0 offline base. Extract it to a new folder, return to the
-update window, and select the extracted folder to finish installing 5.1.
+update window, and select the extracted folder to finish installing 5.1.3.
 Do not extract the base archive over a working copy.
+
+### Automatic updates
 
 After that, **Help → RGB Fusion updates** shows the installed version.
 Two independent options are enabled by default in the patched offline archive.
@@ -31,7 +47,7 @@ Two independent options are enabled by default in the patched offline archive.
   exits normally. It takes effect on the next launch. Turn it off to leave
   installation to the manual command.
 
-Use **Check for updates** to check manually. The same menu lets you cancel a
+Use **Help → Check for updates…** to check manually. The same menu lets you cancel a
 download or choose **Install and exit** once the patch is ready. Save your work
 first. Closing immediately requires confirmation and is unavailable while
 processing. A background update never closes your working session.
@@ -42,7 +58,14 @@ check has no modal error. Incomplete downloads are discarded. Updates affect
 only the selected application modules. Models, runtimes, projects, caches,
 character libraries and configuration files stay in place. Preferences live
 in `App/config/local.json` under `fusion_auto_check` and `fusion_auto_install`.
-Source checkouts use their existing Git workflow.
+The separate `fusion_experimental_postprocessing` preference has no effect on updates.
+
+### Windows source checkouts
+
+**Help → Check for updates…** reads the signed release manifest only when
+you request a check. It reports the version in the status bar and log.
+Source checkouts use Git for updates. Fusion does not download the patch
+executable or install it in a source checkout.
 
 ## Building a release on Windows
 

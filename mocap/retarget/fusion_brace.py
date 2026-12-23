@@ -1,7 +1,7 @@
 """Two-hand floor support for short-reach characters during a leg kick-back."""
 import numpy as np
 
-from .fusion_clearance import (_align, _cc_legs, _channels, _coordinates, _dot, _guard, _keys,
+from .fusion_clearance import (_align, _channels, _coordinates, _dot, _guard, _keys,
                                _norm, _overlap, _parts, _regions, _set_curves, _solve, _swivel, _unit)
 from .fusion_floor import _blur, _feet
 
@@ -62,25 +62,24 @@ def _clear_head(leg, change, mask, head, weight, fps):
     return _swivel(axis, turn)[:, None] @ change, mask | (abs(turn) > 1e-5)
 
 
-def apply(arm, rig, data, fps):
+def apply(arm, rig, data, fps, *, cc=False):
     """Only invoked after sustained open-hand support was confirmed on a fresh bake."""
     import bpy
     scene = bpy.context.scene
     current = scene.frame_current
     try:
-        return _brace(arm, rig, data, fps)
+        return _brace(arm, rig, data, fps, cc=cc)
     finally:
         scene.frame_set(current)
 
 
-def _brace(arm, rig, data, fps):
+def _brace(arm, rig, data, fps, *, cc):
     import bpy
     from .blender_bake import curves
     from mathutils import Matrix, Quaternion
 
     scene = bpy.context.scene
     names = data['names'].tolist()
-    cc = _cc_legs(names)
     mapping = rig.get('semantic', {}).get('easy_fingers') or {}
     root = rig.get('trajectory_root', names[0])
     bones = arm.pose.bones

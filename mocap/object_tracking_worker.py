@@ -247,7 +247,7 @@ def tracking_windows(count, span, manual):
     return sorted(windows, key=lambda item: item[0])
 
 
-def rod_pose(mask, xy, points, good, scale, k, native_size, directed):
+def rod_pose(mask, xy, points, good, scale, k, native_size, directed, *, refine_handle=False):
     outline = rod_outline(mask)
     if outline is None or good.sum() < 2:
         return None
@@ -257,7 +257,7 @@ def rod_pose(mask, xy, points, good, scale, k, native_size, directed):
     # Area divided by slice length is insensitive to the grid angle. Ignore
     # the tips and partial/occluded slices before taking the median.
     span = np.linalg.norm(direction)
-    if span >= 32:
+    if refine_handle and span >= 32:
         yy, xx = np.nonzero(mask)
         t = (np.column_stack((xx+.5, yy+.5))-ends[0]) @ direction / span**2
         bins = min(24, int(span//4))
@@ -510,7 +510,8 @@ def track_objects(request, folder, emit):
                         if len(xx) < 8 or good.sum() < minimum:
                             continue
                         if kind == 'Rod':
-                            rod = rod_pose(mask, xy, points, good, scale, k, native_size, anchor is not None)
+                            rod = rod_pose(mask, xy, points, good, scale, k, native_size, anchor is not None,
+                                           refine_handle=request.get('refine_handle') is True)
                             if rod is not None:
                                 center, direction, diameter, directed = rod
                                 centers[frame] = camera_rotation @ center + camera_center

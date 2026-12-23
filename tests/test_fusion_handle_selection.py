@@ -31,6 +31,7 @@ class Window(ObjectWorkspace, QMainWindow):
 class HandleSelectionTest(unittest.TestCase):
     def setUp(self):
         self.w = w = Window()
+        w.experimental_postprocessing = True
         self.addCleanup(w.deleteLater)
         w.people_list = QListWidget(w)
         w.easy_action, w.export_action = QAction(w), QAction(w)

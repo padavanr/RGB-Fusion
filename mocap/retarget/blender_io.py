@@ -205,7 +205,27 @@ def import_character(filename, out, *, inspect_only=False, custom=None):
     rig['face_morphs']=rig_names(meshes)
     if preset_profile:rig['preset_profile']=preset_profile
     Path(io_path(out/f'{kind}-rig.json')).write_text(json.dumps(rig,ensure_ascii=False),encoding='utf8')
-    np.savez(io_path(out/f'{kind}-canonical.npz'),rest=rest,names=mapping,parents=PARENTS)
+    # Store only measured rest offsets. No change to skin bind or imported actions.
+    knuckles = np.zeros((2, 4, 3))
+    for side, label in enumerate(('Left', 'Right')):
+        for index, digit in enumerate(('Index', 'Middle', 'Ring', 'Pinky')):
+            role = label + 'Hand' + digit + '1'
+            if kind == 'vrm':
+                key = label.lower() + ('Little' if digit == 'Pinky' else digit) + 'Proximal'
+                name = semantic.get(key)
+            elif kind == 'pmx':
+                name = ('人指', '中指', '薬指', '小指')[index] + '１.' + label[0]
+            elif 'easy_fingers' in semantic:
+                name = semantic['easy_fingers'].get(role)
+            else:
+                names = [n for n in parents if n.rsplit(':', 1)[-1] == role]
+                name = names[0] if len(names) == 1 else None
+            if name not in parents:
+                knuckles[side] = 0.
+                break
+            point = arm.matrix_world @ arm.data.bones[name].head_local
+            knuckles[side, index] = np.asarray(point) @ A - rest[20 + side]
+    np.savez(io_path(out/f'{kind}-canonical.npz'),rest=rest,names=mapping,parents=PARENTS,knuckles=knuckles)
     from .blender_geometry import register
     report('Registering soles, palms and humanoid proportions')
     register(out,kind,rig,arm,mapping,rest)
@@ -263,7 +283,7 @@ def vertex_colors(obj):
     return result[:,:3]
 
 
-def preview(out,arm,keyed,n,face_weights=None):
+def preview(out,arm,keyed,n,face_weights=None,*,experimental_postprocessing=False):
     from .selective_fbx import body_dependencies
     metadata=Path(io_path(out/'import.json'))
     kind=json.loads(metadata.read_text(encoding='utf-8'))['kind'] if metadata.exists() else next(p.stem.split('-')[0] for p in Path(io_path(out)).glob('*-rig.json'))
@@ -331,7 +351,7 @@ def preview(out,arm,keyed,n,face_weights=None):
             frames[i,j]=C@np.array(arm.matrix_world@arm.pose.bones[name].matrix@rest_inv[name])@C.T
         frames[i,-1]=np.eye(4)
         if i%30==0:report(f'Preparing animation preview {i+1}/{n}')
-    if keyed and kind == 'mixamo' and (out/'fusion-grasp.json').is_file():
+    if experimental_postprocessing and keyed and kind == 'mixamo' and (out/'fusion-grasp.json').is_file():
         from .rod_bake import write_centers
         write_centers(out, arm, palette, frames)
     frames.flush();del frames
@@ -381,6 +401,9 @@ def main(args):
         from .blender_textures import extract
         extract(out)
     elif mode in ('bake','bake_soma'):
+        experimental = rest[-1] == '--experimental-postprocessing'
+        if experimental:
+            rest.pop()
         if mode=='bake_soma':
             from .blender_soma import bake
             arm,keyed=bake(out,rest[0],Path(rest[1]),Path(rest[2]) if len(rest)>2 else None)
@@ -388,15 +411,15 @@ def main(args):
         else:
             from . import blender_bake
             blender_bake.OUT=out
-            arm,keyed=blender_bake.bake(rest[0],'motion','stance')
+            arm,keyed=blender_bake.bake(rest[0],'motion','stance',experimental_postprocessing=experimental)
             face_weights=Path(rest[1]) if len(rest)>1 else None
         n=bpy.context.scene.frame_end
-        if rest[0]=='mixamo':
+        if rest[0]=='mixamo' and (experimental or Path(io_path(out/'animation-layers.json')).is_file()):
             from . import animation_layers as layers
             rig=json.loads(Path(io_path(out/'mixamo-rig.json')).read_text(encoding='utf8'))
             with np.load(io_path(out/'mixamo-canonical.npz')) as canonical:
                 layers.write_anchors(out,arm,keyed,canonical['names'].tolist(),rig,n)
-        preview(out,arm,keyed,n,face_weights)
+        preview(out,arm,keyed,n,face_weights,experimental_postprocessing=experimental)
         Path(io_path(out/'bake.json')).write_text(json.dumps(dict(keyed_bones=keyed,frames=n,object_animation_channels=0)),encoding='utf8')
     elif mode=='export':
         from .selective_fbx import body_only_sampler,body_dependencies
@@ -430,7 +453,7 @@ def main(args):
         joints = ()
         native_joints = ()
         profile_path = Path(io_path(folder/'animation-layers.json'))
-        if kind=='mixamo' and profile_path.is_file():
+        if options.get('experimental_postprocessing') is True and kind=='mixamo' and profile_path.is_file():
             from . import animation_layers as layers
             from .layer_profile import read_profile
             anchors = layers.load_anchors(folder)

@@ -72,8 +72,10 @@ def preview_face_weights(project, folder):
 
 def export_take(job, out, take, target, weights=None):
     folder = Path(job['animation']) / take['folder']
-    options = dict(format=job.get('format', 'fbx'), include_mesh=job.get('include_mesh', True))
-    if job.get('prop_joint'):
+    experimental = job.get('experimental_postprocessing') is True
+    options = dict(format=job.get('format', 'fbx'), include_mesh=job.get('include_mesh', True),
+                   experimental_postprocessing=experimental)
+    if experimental and job.get('prop_joint'):
         options['prop_joint'] = True
     if weights is not None:
         options['face_weights'] = weights
@@ -256,6 +258,7 @@ def main(args):
     else:
         from .source import prepare,stamp
         from mocap import gemx_result
+        experimental = job.get('experimental_postprocessing') is True
         asset=Path(job['asset']);kind=json.loads((asset/'import.json').read_text(encoding='utf-8'))['kind'];takes=[]
         for i,take in enumerate(job['takes']):
             folder=out/f'take-{i}';folder.mkdir()
@@ -264,6 +267,11 @@ def main(args):
                 shutil.copy2(asset/name,folder/name)
             project=Path(take['project'])
             face = preview_face_weights(project, folder) if job.get('preview_face') else ()
+            bake_args = (*face, '--experimental-postprocessing') if experimental else face
+            if not experimental and kind == 'mixamo' and take.get('layers') is not None:
+                # Preserve edits across a stable retarget. Blender records their new
+                # bind matrices, but neither the bake nor the export applies the profile.
+                atomic_json(folder/'animation-layers.json', take['layers'])
             fusion_initial = False
             if gemx_result.is_project(project):
                 from mocap.motion_tools import result_is_current
@@ -280,33 +288,34 @@ def main(args):
                 receipt=dict(frames=state['frames'],fps=state['fps'],source_stats=stamp(files))
                 diagnostic=dict(source='SOMA Native77',method='rest-relative')
                 report(f'Take {i+1}/{len(job["takes"])}: baking native SOMA motion')
-                invoke('bake_soma',folder,kind,project,folder_source,*face)
+                invoke('bake_soma',folder,kind,project,folder_source,*bake_args)
             else:
                 from .pipeline import run
                 receipt=prepare(project,job['result'],folder)
                 report(f'Take {i+1}/{len(job["takes"])}: solving contact retargeting')
-                diagnostic=run(folder,kind)
+                fusion = (project/'rgb_fusion.json').is_file()
+                diagnostic=run(folder,kind,fusion=fusion)
                 from .fusion_polish import polish, verify_bake
-                fusion_initial = kind == 'mixamo' and job['result'] == 'initial' and (project/'rgb_fusion.json').is_file()
+                fusion_initial = experimental and kind == 'mixamo' and job['result'] == 'initial' and fusion
                 if fusion_initial:
                     from .adaptive_retarget import adapt
                     diagnostic['adaptive_arms'] = adapt(folder, take, receipt)
                 polish(project,folder,kind,receipt,job['result'])
-                if take.get('rod'):
+                if experimental and take.get('rod'):
                     from .rod_bake import prepare_handle
                     prepare_handle(folder,take,receipt)
                 report(f'Take {i+1}/{len(job["takes"])}: baking body bones')
-                invoke('bake',folder,kind,*face)
+                invoke('bake',folder,kind,*bake_args)
                 verify_bake(folder,receipt)
-                if receipt.get('rod') and take['rod'].get('trajectory'):
+                if experimental and receipt.get('rod') and take['rod'].get('trajectory'):
                     from ..handle_grip import bake_shaft, refine_widths
                     bake_shaft(folder, take, receipt)
                     if refine_widths(folder, receipt):
                         report('Fitting fingers to the final handle profile')
-                        invoke('bake',folder,kind,*face)
+                        invoke('bake',folder,kind,*bake_args)
                         verify_bake(folder,receipt)
                         bake_shaft(folder, take, receipt)
-            if kind == 'mixamo':
+            if experimental and kind == 'mixamo':
                 from . import animation_layers as layers, contact_lock
                 anchors = layers.load_anchors(folder)
                 if anchors['frames'] != receipt['frames']:

@@ -8,6 +8,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QMenu, QMessageBox, QWidget
 
 from .language import localized as L
+from .fusion_experimental import enabled
 from .retarget import animation_layers as layers, contact_lock
 from .retarget.file_paths import io_path
 from .retarget.layer_profile import read_profile
@@ -99,7 +100,7 @@ def _warn(w, e):
 def ready(w, job):
     """An old take may have needed a one-time extraction of its bind matrices."""
     def show():
-        if w.busy or w.contact_saving:
+        if not enabled(w) or w.busy or w.contact_saving:
             return
         try:
             for c in w.characters:
@@ -137,7 +138,7 @@ def _choose(w, options):
 
 
 def open_props(w, character=None):
-    if w.busy or w.contact_saving:
+    if not enabled(w) or w.busy or w.contact_saving:
         return
     w.stop_playback()
     chosen = character or w.selected_character()

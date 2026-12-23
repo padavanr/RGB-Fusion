@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QCheckBox,QSpinBox,QWidget,QPushButton
 from PySide6.QtWidgets import QDialog,QFormLayout,QComboBox,QLabel,QDialogButtonBox,QMessageBox
 from .fusion_calibration_dialog import calibrate
 from .language import localized as L
+from .fusion_experimental import enabled
 from .paths import PROJECTS,ROOT
 from .motion_fps import original_unavailable
 
@@ -315,12 +316,20 @@ def build_sidebar(w, side, file_menu):
     w.fusion_props.setToolTip(L('Attach an object to the hands of a captured character',
                                 'Привязать предмет к рукам персонажа с захватом движения'))
     w.fusion_props.clicked.connect(lambda: open_props(w))
+    w.fusion_props.setVisible(enabled(w))
     column.addWidget(w.fusion_props)
     from .keyframe_ui import open_capture
     w.fusion_keyframes = QPushButton(L('Edit animation', 'Править анимацию'))
     w.fusion_keyframes.clicked.connect(lambda: open_capture(w))
     w.fusion_keyframes.hide()
     column.addWidget(w.fusion_keyframes)
+    w.fusion_layers_notice = QLabel(L(
+        'Saved layers and props are off in preview and FBX. Enable them in Help → Experimental.',
+        'Слои и реквизит отключены в просмотре и FBX. Включить их можно в меню «Справка → Experimental».'))
+    w.fusion_layers_notice.setWordWrap(True)
+    w.fusion_layers_notice.setObjectName('muted')
+    w.fusion_layers_notice.hide()
+    column.addWidget(w.fusion_layers_notice)
     w.fusion_export = QPushButton()
     w.fusion_export.clicked.connect(lambda: w.save_fbx(quick=plain_fbx(w)))
     column.addWidget(w.fusion_export)
@@ -366,11 +375,14 @@ def refresh(w):
     w.fusion_advanced.setVisible(tools and not multi)
     w.fusion_advanced.setEnabled(idle and w.video_readable)
     w.fusion_character.setEnabled(idle and w.mannequin_menu.isEnabled())
-    if hasattr(w, 'fusion_props'):
-        w.fusion_props.setEnabled(idle)
+    experimental = enabled(w)
+    w.fusion_props.setVisible(experimental)
+    w.fusion_props.setEnabled(idle and experimental)
+    w.fusion_layers_notice.setVisible(not experimental and any(
+        data['asset'].get('layers_paused') for data in w.character_assets.values()))
     selected = w.selected_character()
     from .keyframe_ui import capture_options
-    keyframes=bool(capture_options(w))
+    keyframes=experimental and bool(capture_options(w))
     w.fusion_keyframes.setVisible(keyframes)
     w.fusion_keyframes.setEnabled(idle and keyframes)
     w.fusion_keyframes.setToolTip(L(

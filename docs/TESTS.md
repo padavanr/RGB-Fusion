@@ -4,6 +4,14 @@
 
 The most useful places to pause are the hands as the feet leave the ground in the [burpee](media/burpee.mp4) and the second shoe as the performer settles into the [parkour landing](media/parkour.mp4). These tests measure the animated mesh, repeatability and export timing. The filmed performances have no reference joint trajectories or force measurements.
 
+## Fusion 5.1.3
+
+We transferred a saved 126-frame take at 25 fps to UE5 Manny, UE5 Quinn, the UE4 mannequin and a Mixamo rig. In the rotation-only reference pose, both arm segments and palm orientations matched the Fusion reference on all four imports. We also tested Manny with automatic cleanup enabled and with a saved sword profile. Toggling **Experimental** included or excluded the sword from the export and preserved its profile.
+
+Blender reopened all seven FBX exports with the original frame count and rate. The largest measured differences from the corresponding baked animation were below **0.01 mm** and **0.001°**. These figures measure export fidelity on this take. Review the bone mapping and wrist twist on other rigs.
+
+The local Windows suite passed **982 tests**. We applied the cumulative update twice on isolated copies of the application files from 5.0.0, the early patch and versions 5.1.0 through 5.1.2. All 402 Python modules matched the release source. We checked recovery after interruption, rollback on a locked file and refusal to overwrite modified code. On an isolated 5.1.2 installation upgraded to 5.1.3, the English and Russian interfaces retained the checkbox setting across restarts. We checked the update command against a local copy of the signed manifest. These checks used one PC and a saved capture.
+
 ## Fusion 5.1
 
 We replayed 1,611 frames from ten captures on UE5 Manny. The input body motion stayed the same across runs. We recalculated hand contacts, arm poses and prop motion, then exported each take. The input meshes and the grip estimates were left unedited. Maya 2022 and Blender reopened all ten FBX files. These checks cover playback and export fidelity. The recordings provide no independent 3D ground truth.

@@ -47,6 +47,7 @@ class PropCaptureTests(unittest.TestCase):
         self.prop = dict(kind='sword',diameter_mm=32.,length_cm=120.,spacing_cm=16.,motion='follow',
                          keys=[[0,'right']],offset_cm=[0.]*3,angles=[0.]*3)
         w = self.w = QWidget()
+        w.experimental_postprocessing = True
         self.addCleanup(w.deleteLater)
         w.busy = w.contact_saving = False
         w.character_path = lambda path: root/path

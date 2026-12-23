@@ -1,7 +1,7 @@
 """Conservative floor clearance for knees on baked Fusion mannequins."""
 import numpy as np
 
-from .fusion_clearance import (_cc_legs, _channels, _coordinates, _keys, _norm, _set_curves,
+from .fusion_clearance import (_channels, _coordinates, _keys, _norm, _set_curves,
                                _swivel, _unit)
 
 
@@ -62,12 +62,11 @@ def _regions(arm, meshes, names, side):
     return np.flatnonzero(leg), np.flatnonzero(foot)
 
 
-def apply(scene, arm, meshes, names, fps, low):
+def apply(scene, arm, meshes, names, fps, low, *, cc=False):
     """Only try frames where the actual evaluated mesh crossed the floor."""
     import bpy
     report = {}
     n = scene.frame_end
-    cc = _cc_legs(names)
     buffers = [np.empty(3*len(m.data.vertices), dtype='f') for m in meshes]
     dg = bpy.context.evaluated_depsgraph_get()
     for side, label in enumerate(('left', 'right')):

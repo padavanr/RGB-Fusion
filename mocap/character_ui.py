@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QFileDialog,QListWidgetItem,QMenu,QMessageBox
 from .paths import ROOT,HOME
 from .storage import atomic_json
 from .character_data import CharacterLoader
+from .fusion_experimental import enabled
 
 class CharacterWorkspace:
     def init_characters(self):
@@ -164,7 +165,7 @@ class CharacterWorkspace:
         from .character_export_dialog import CharacterExportDialog,has_prop
         animation=self.character_path(c['animation'])
         folder=animation/c['takes'][0]['folder']
-        props=c['kind']=='mixamo' and any(has_prop(animation/t['folder']) for t in c['takes'])
+        props=enabled(self) and c['kind']=='mixamo' and any(has_prop(animation/t['folder']) for t in c['takes'])
         dialog=CharacterExportDialog(c['kind'],self,take_folder=folder,prop_available=props)
         if quick and not props and not dialog.face_export.checkbox.isChecked():
             dialog.reset_defaults()
@@ -276,7 +277,7 @@ class CharacterWorkspace:
             action.triggered.connect(lambda checked=False,s=source:self.retarget_character(c,s))
         export=menu.addAction(tr('Export Character...'));export.setEnabled(bool(c.get('takes')) and not c.get('needs_retarget'))
         export.triggered.connect(lambda:self.export_character(c))
-        if c['kind']=='mixamo' and hasattr(self,'fusion_props'):
+        if enabled(self) and c['kind']=='mixamo' and hasattr(self,'fusion_props'):
             from .prop_capture import open_props
             props=menu.addAction(localized('Props…','Реквизит…'),lambda:open_props(self,c))
             props.setEnabled(bool(c.get('takes')) and not c.get('needs_retarget') and not self.contact_saving)
@@ -351,11 +352,15 @@ class CharacterWorkspace:
         from .runtime_registry import command
         try:
             if job['mode']!='adopt':blender()
+            if job['mode'] in ('retarget','export','export_group'):
+                job=dict(job,experimental_postprocessing=enabled(self))
             if job['mode']=='retarget':
-                from .handle_grip import assign
                 from .retarget.layer_profile import keep_layers
                 takes=keep_layers(self,job['id'],job['takes'])
-                job=dict(job, preview_face=True, takes=assign(self, takes, capture=True))
+                if job['experimental_postprocessing']:
+                    from .handle_grip import assign
+                    takes=assign(self,takes,capture=True)
+                job=dict(job, preview_face=True, takes=takes)
             path=self.character_root/'characters'/('job-'+uuid.uuid4().hex+'.json');atomic_json(path,job)
             args=['--request',str(path)]
             if job['mode']=='retarget':
@@ -498,8 +503,10 @@ class CharacterWorkspace:
         path=self.character_path(c['asset']);self.character_loader.request(path)
 
     def character_ready(self,key,data):
-        if self.character_loader.stop:return
+        if self.character_loader.stop or data['epoch']!=self.character_loader.epoch:return
         self.character_assets[key]=data
+        if data['asset'].get('layers_paused') and hasattr(self,'fusion_layers_notice'):
+            self.fusion_layers_notice.show()
         if self.status.text()=='Loading original character textures...':self.status.setText(localized('Character preview ready.', 'Предпросмотр персонажа готов.'))
         if self.motion_view.joints is None and not self.motion_view._camera_initialized:
             v=data['asset']['vertices'];lo=v.min(0);hi=v.max(0)

@@ -4,10 +4,9 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButto
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QLineEdit,QTreeWidget,QTreeWidgetItem,
     QDialogButtonBox,QCheckBox)
 from .retarget.easy import ROLES,NAMES,FINGERS,PROP_ROLES,suggest,validate
+from .fusion_experimental import enabled
 from .language import localized as L
 
-
-ROWS = (*ROLES,*PROP_ROLES)
 
 def _mapping_error(error):
     """Localize the shared validator's diagnostics while keeping FBX names intact."""
@@ -67,14 +66,15 @@ class EasyDialog(QDialog):
         layout.addWidget(instructions)
         row = QHBoxLayout()
         layout.addLayout(row,1)
-        self.table = QTableWidget(len(ROWS),2)
+        self.rows = (*ROLES,*PROP_ROLES) if enabled(parent) else ROLES
+        self.table = QTableWidget(len(self.rows),2)
         self.table.setHorizontalHeaderLabels([L('Motion role','Исходная кость'),L('Character bone','Кость персонажа')])
         self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        for i,role in enumerate(ROWS):
+        for i,role in enumerate(self.rows):
             labels = {'PropRoot':L('Prop root (optional)','Корень реквизита (необязательно)'),
                       'PropGripLeft':L('Left grip bone','Кость хвата левой руки'),
                       'PropGripRight':L('Right grip bone','Кость хвата правой руки')}
@@ -135,15 +135,15 @@ class EasyDialog(QDialog):
         if i < 0:
             return
         if bone:
-            self.chosen[ROWS[i]] = bone
+            self.chosen[self.rows[i]] = bone
         else:
-            self.chosen.pop(ROWS[i],None)
+            self.chosen.pop(self.rows[i],None)
         self.refresh()
-        if bone and self.next.isChecked() and i+1<len(ROWS):
+        if bone and self.next.isChecked() and i+1<len(self.rows):
             self.table.selectRow(i+1)
 
     def refresh(self):
-        for i,role in enumerate(ROWS):
+        for i,role in enumerate(self.rows):
             item = QTableWidgetItem(self.chosen.get(role,'—'))
             if role in NAMES and role not in self.chosen:
                 item.setForeground(Qt.darkYellow)

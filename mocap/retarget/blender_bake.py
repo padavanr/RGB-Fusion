@@ -68,7 +68,7 @@ def fingertip_positions(rig, rest, indices):
     return tips
 
 
-def bake(kind, label, method):
+def bake(kind, label, method, *, experimental_postprocessing=False):
     start = time.perf_counter()
     timings = {}
     bpy.ops.wm.open_mainfile(filepath=io_path(OUT / (kind + '-rest.blend')))
@@ -125,7 +125,8 @@ def bake(kind, label, method):
         grasp_file = Path(io_path(OUT / 'fusion-grasp.json'))
         grasp = json.loads(grasp_file.read_text(encoding='utf8')) if grasp_file.is_file() else {}
         apply(rig, rest, indices, A, data, np.load(io_path(OUT / 'fusion-curls.npy')), extra,
-              thumb_spread=grasp.get('thumb_spread'), handle_grip=grasp.get('handle_grip'),
+              thumb_spread=grasp.get('thumb_spread'), cc_relief=experimental_postprocessing,
+              handle_grip=grasp.get('handle_grip') if experimental_postprocessing else None,
               tails=np.array([arm.matrix_world @ b.tail_local for b in bones]),
               tips=fingertip_positions(rig, rest, indices),
               skin_objects=[bpy.data.objects[m['name']] for m in rig['meshes']])
@@ -205,11 +206,13 @@ def bake(kind, label, method):
     scene.frame_set(1)
     # Clearance follows the body roles assigned by Easy, including manual mappings.
     if (OUT / 'fusion-target.json').is_file():
-        from .fusion_clearance import apply as clear_hands
-        clearance = clear_hands(arm, rig, fps, data['names'].tolist())
+        from .fusion_clearance import _cc_legs, apply as clear_hands
+        names = data['names'].tolist()
+        cc = experimental_postprocessing and _cc_legs(names)
+        clearance = clear_hands(arm, rig, fps, names, cc=cc)
         if clearance.get('floor_support') and grasp.get('floor_support_frames'):
             from .fusion_brace import apply as brace
-            supported = brace(arm, rig, data, fps)
+            supported = brace(arm, rig, data, fps, cc=cc)
             if supported:
                 clearance['hand_plants'] = supported
         Path(io_path(OUT/'fusion-clearance.json')).write_text(

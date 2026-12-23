@@ -994,6 +994,8 @@ def build_workspace(w):
         "Таймлайн: перетащите края видео для обрезки. Щёлкните по шкале или перетащите синее поле номера кадра для перемотки. Колесо меняет масштаб, средняя кнопка сдвигает шкалу. «Сбросить обрезку» возвращает полный фрагмент. Кнопка «?» открывает справку по контактам.\n\n"
         "В окне 3D отображается выбранный результат. FlowHMR и ExMR отслеживают пальцы, GVHMR использует дополнительный HandFlow. Через «Файл → Экспорт…» можно сохранить анимацию в FBX, BVH или проект Blender.")))
 
+    from .fusion_experimental import attach
+    attach(w, help_menu)
     from .mannequins import menu as mannequin_menu
     mannequin_menu(w)
     from .fusion_ui import build_sidebar

@@ -146,6 +146,38 @@ def _settle_swaps(holds, u, speed, fps, minimum):
     return holds
 
 
+def _hold_states(costs, transition, fps):
+    duration = 30./fps
+    parents = np.zeros(costs.shape, dtype=np.intp)
+    score = costs[0]*duration
+    states = np.arange(costs.shape[1])
+    for frame in range(1, len(costs)):
+        options = score[:, None] + transition
+        parents[frame] = options.argmin(axis=0)
+        score = options[parents[frame], states] + costs[frame]*duration
+    labels = np.zeros(len(costs), dtype=np.intp)
+    labels[-1] = score.argmin()
+    for frame in range(len(costs)-1, 0, -1):
+        labels[frame-1] = parents[frame, labels[frame]]
+    return labels
+
+
+def suggest_single_grips(observations, fps, image_size):
+    """Fusion 5.0 Rod tracking chooses at most one palm from the image outline."""
+    _, _, fraction, gap, known = observations
+    if not len(gap):
+        return [[], []]
+    limit = .023 * np.hypot(*image_size)
+    eligible = known & (gap < limit) & (fraction > -.08) & (fraction < 1.08)
+    travel = np.abs(np.diff(fraction, axis=0, prepend=fraction[:1]))*fps
+    relative_motion = np.nan_to_num(travel, nan=0., posinf=0.) * .035
+    costs = np.c_[np.zeros(len(gap)), np.where(eligible, gap/(limit*.46) - 1.85 + relative_motion, 1e5)]
+    transition = np.array([[0., 1.6, 1.6], [1.6, 0., 3.3], [1.6, 3.3, 0.]])
+    labels = _hold_states(costs, transition, fps)
+    minimum = max(2, round(.10*fps))
+    return [[(int(a), int(b)) for a, b in runs(labels == side) if b-a >= minimum] for side in (1, 2)]
+
+
 def suggest_grips(observations, fps, image_size, *, track=None, intrinsic=None, camera=None, hand_keypoints=None):
     """Infer free, left, right and shared holds. Saved overrides are applied by the caller."""
     observed, hands, fraction, gap, _ = observations
@@ -194,17 +226,7 @@ def suggest_grips(observations, fps, image_size, *, track=None, intrinsic=None, 
     costs = np.column_stack((np.zeros(len(hand)), hand, shared))
     states = np.arange(4)[:, None] & [1, 2]
     transition = 1.9*np.count_nonzero(states[:, None] != states[None], axis=-1)
-    duration = 30./fps
-    parents = np.zeros(costs.shape, dtype=np.intp)
-    score = costs[0]*duration
-    for frame in range(1, len(costs)):
-        options = score[:, None] + transition
-        parents[frame] = options.argmin(axis=0)
-        score = options[parents[frame], np.arange(4)] + costs[frame]*duration
-    labels = np.zeros(len(costs), dtype=np.intp)
-    labels[-1] = score.argmin()
-    for frame in range(len(costs)-1, 0, -1):
-        labels[frame-1] = parents[frame, labels[frame]]
+    labels = _hold_states(costs, transition, fps)
     minimum = max(2, int(np.ceil(.09*fps)))
     result = [[], []]
     for side in (0, 1):
@@ -318,14 +340,17 @@ def _fit_pair(track, observations, active, intrinsic, matrices, fps, position, r
         position[start:end], rotation[start:end] = fitted_pos[start:end], fitted_rot[start:end]
 
 
-def fit_grips(track, observations, ranges, intrinsic, camera, fps):
+def fit_grips(track, observations, ranges, intrinsic, camera, fps, *, shared=True):
     """Return a derived track. Frames outside the hand intervals retain the raw pose."""
     observed, hands, fraction, gap, known = observations
     active = np.zeros(known.shape, dtype=bool)
     for side, intervals in enumerate(ranges):
         for begin, end in intervals:
             active[max(0, begin):min(len(active), end), side] = True
-    active &= _visible(observations) & np.asarray(track['valid'], bool)[:, None]
+    if shared:
+        active &= _visible(observations) & np.asarray(track['valid'], bool)[:, None]
+    else:
+        active &= known
     if not active.any():
         return track
     priority = np.where(active, gap, np.inf)
@@ -389,6 +414,6 @@ def fit_grips(track, observations, ranges, intrinsic, camera, fps):
             indices = start+fitted
             position[indices] += weight[fitted,None]*(center[fitted]-position[indices])
             rotation[indices] = (Rotation.from_rotvec(delta[fitted])*base_rotation[indices]).as_quat()
-    if active.all(axis=1).any():
+    if shared and active.all(axis=1).any():
         _fit_pair(track, observations, active, intrinsic, matrices, fps, position, rotation)
     return dict(track, position=position, rotation=rotation)

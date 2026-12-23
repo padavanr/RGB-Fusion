@@ -903,7 +903,7 @@ def _cc_legs(names):
         for j, part in ((1, 'thigh'), (4, 'calf'), (7, 'foot'), (10, 'toebase')))
 
 
-def apply(arm, rig, fps, body_names=None):
+def apply(arm, rig, fps, body_names=None, *, cc=False):
     """Correct a fresh Easy bake using the same body roles used for retargeting."""
     if arm is None or rig.get('kind') != 'mixamo' or not (1 <= fps <= 240):
         return {}
@@ -962,7 +962,7 @@ def apply(arm, rig, fps, body_names=None):
     try:
         low = np.full((2, scene.frame_end), np.inf)
         knees = None
-        if rig.get('preset_profile') in ('ue4', 'ue5', 'mixamo') or _cc_legs(names):
+        if rig.get('preset_profile') in ('ue4', 'ue5', 'mixamo') or cc:
             knee_bones = [bones.get(name) if name else None for name in names[4:6]]
             if all(knee_bones):
                 knees = (knee_bones, np.full_like(low, np.inf))
@@ -1022,7 +1022,7 @@ def apply(arm, rig, fps, body_names=None):
                 result['floor_support'] = fixed
         if knees is not None and (knees[1] < .11).any():
             from .fusion_knee import apply as clear_knees
-            corrected = clear_knees(scene, arm, meshes, names, fps, knees[1])
+            corrected = clear_knees(scene, arm, meshes, names, fps, knees[1], cc=cc)
             if corrected:
                 result['knee_clearance'] = corrected
         return result

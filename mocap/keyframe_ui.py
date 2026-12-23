@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QDoubleSpinBox, QFileD
                                QFormLayout, QLabel, QMenu, QMessageBox, QSpinBox)
 
 from .language import localized as L
+from .fusion_experimental import enabled
 from .retarget import animation_layers as layers
 from .retarget.layer_profile import read_data, read_profile
 from .storage import atomic_json
@@ -83,6 +84,8 @@ def editable_capture(c):
 
 
 def capture_options(w):
+    if not enabled(w):
+        return []
     c=w.selected_character()
     candidates=[c] if c is not None else w.characters
     return [(owner,i,take) for owner in candidates if editable_capture(owner)
@@ -188,7 +191,7 @@ def _warn(w, e):
 
 
 def open_keyframes(w, character=None):
-    if w.busy or w.contact_saving:
+    if not enabled(w) or w.busy or w.contact_saving:
         return
     w.stop_playback()
     c = character or w.selected_character()
@@ -215,6 +218,8 @@ def open_keyframes(w, character=None):
 
 def ready(w, job):
     def show():
+        if not enabled(w):
+            return
         c = next((row for row in w.characters if row['id'] == job['id']), None)
         if not c or w.busy:
             return

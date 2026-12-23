@@ -164,7 +164,8 @@ def export_all(w):
     layout.addWidget(mesh)
     from .character_export_dialog import has_prop,prop_joint_checkbox
     joint=prop_joint_checkbox()
-    joint.setVisible(any(has_prop(w.character_path(c['animation'])/take['folder'])
+    from .fusion_experimental import enabled
+    joint.setVisible(enabled(w) and any(has_prop(w.character_path(c['animation'])/take['folder'])
                          for c in ready if c['kind']=='mixamo' for take in c['takes']))
     layout.addWidget(joint)
     buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)

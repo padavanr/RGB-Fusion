@@ -24,7 +24,9 @@ def publish_group(job, out):
                 report(f"Exporting {index}/{len(job['characters'])} · {character['source_name']}")
                 target = stage / name
                 outputs.append(name)
-                export_take(dict(character,format='fbx',include_mesh=job['include_mesh']),out,take,target)
+                options = dict(character,format='fbx',include_mesh=job['include_mesh'],
+                               experimental_postprocessing=job.get('experimental_postprocessing') is True)
+                export_take(options,out,take,target)
                 if not target.is_file() or target.stat().st_size==0:
                     raise RuntimeError('Missing character export.')
                 timeline.append(dict(file=name, actor=character['actor'], character=character['source_name'],

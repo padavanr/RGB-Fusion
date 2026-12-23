@@ -2,11 +2,21 @@
 
 **Turn a video into character animation.** Choose a rig, capture the performance, review the motion on a floor grid and export an FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
-**[Download the Windows updater · 5.1.2](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.2/RGB.Fusion.Update.exe)** · 727 KiB · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.2) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
+**[Download the Windows updater · 5.1.3](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.3) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
 
-[Install or update](#install-or-update) · [First take](#first-take) · [Experimental](#experimental) · [What’s new](#whats-new-in-512) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
+[Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-513) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
 
-**Experimental · Hand grips** &nbsp; Watch how the fingers adapt to a sword and a rifle.
+## What's new in 5.1.3
+
+**Open video → Choose character → Run RGB Fusion → Export FBX**
+
+The standard workflow opens by default. **Support height** is available in **Multi Level**. Turn on ⚠️ **Help → Experimental → 5.1 post-processing** for [props, animation layers and extra cleanup](#experimental).
+
+Before retargeting, Fusion automatically aligns the character’s arms to a [T-pose reference](docs/FUSION_EN.md#retargeting-and-the-t-pose-reference) using rotation offsets. The original bind pose and bone lengths stay intact. This works in both modes.
+
+Use **Help → Check for updates…** directly in 5.1.3. [Full release notes](docs/RELEASE_5_1_3.md)
+
+**⚠️ Experimental · Hand grips** &nbsp; Watch how the fingers adapt to a sword and a rifle.
 
 [![Fingers close around a sword grip and a rifle handguard in RGB Fusion](docs/media/grip.webp)](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
 
@@ -16,9 +26,9 @@
 
 | Starting point | Steps for the current release |
 |---|---|
-| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.2/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.2**. |
-| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.2**. You can reuse the extracted installation. |
-| **5.1.x** | Open **Help → RGB Fusion updates → Check for updates…**. If an update is available, install it and restart Fusion. Your models, projects and settings stay in place. |
+| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.3**. |
+| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.3**. You can reuse the extracted installation. |
+| **5.1.0–5.1.2** | Open **Help → RGB Fusion updates → Check for updates…**. Save your work, install the patch and restart Fusion. Your models, projects and settings stay in place. |
 
 Use **Windows x64**, a current NVIDIA driver and OpenGL 4.3. Allow **100 GB of free space** in addition to the ZIP. GitHub’s **Code → Download ZIP** contains only the source files.
 
@@ -33,24 +43,24 @@ For original frame rates or face capture, open **More tools → Capture settings
 
 ![The same dance on Manny, the reconstructed performer and Quinn in RGB Fusion](docs/media/workspace.png)
 
-## Experimental
+<a id="experimental"></a>
 
-**Support height stays in the standard workflow.** Use **Multi Level** to set the height of existing foot contacts across a frame range, for example when a performer steps onto a platform. Capture, character transfer, face mapping and FBX checks also remain available.
+## ⚠️ Experimental
+
+Enable ⚠️ **Help → Experimental → 5.1 post-processing** to use the tools below. The checkbox starts **off**. Fusion remembers your choice for this installation. Capture, character transfer, support height, face mapping and FBX checks work in both modes.
 
 > [!NOTE]
-> **Current release · 5.1.2** includes the experimental tools below. There is no master switch in this release.
->
-> **Upcoming update** will put these tools under **Help → Experimental → 5.1 post-processing**, off by default. **Help → Check for updates…** will also be available directly in the Help menu.
+> **Opening a 5.1 project?** Turn on post-processing to see saved layers and props in the preview and include them in character FBX exports. Turning it off keeps the files. To replace corrections already baked into a take, right-click the character and choose **Retarget** again.
 
-| Experimental tools | What they do |
+| ⚠️ Experimental tools | What they do |
 |---|---|
-| [Adaptive arms and Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) | Adjust free elbows and wrists for the character’s proportions. Pulse checks jitter and foot support before adding a cleanup layer to a new take. |
+| [Adaptive arms and Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) | Adjust free elbows and wrists for the character’s proportions and refine hand and knee motion on compatible Character Creator rigs. Pulse checks jitter and foot support before adding a cleanup layer to a new take. |
 | [Props and grips](#props-in-motion) | Fit an FBX or OBJ to the recorded hands, map an embedded prop, adjust fingers to a [Rod handle](docs/FUSION_EN.md#manual-tracking-of-a-straight-handle) and key handoffs. Release a prop in place or simulate a drop or throw. |
 | [IK layers and keys](docs/FUSION_EN.md#ik-pivot-correction-layers) | Adjust a pose around a pivot, animate the layer’s influence, key wrist and foot contacts and control the transition between poses. |
 
 ## What's new in 5.1.2
 
-**Experimental** · [Full 5.1.2 notes](docs/RELEASE_5_1_2.md)
+**⚠️ Experimental** · [Full 5.1.2 notes](docs/RELEASE_5_1_2.md)
 
 - **Contact keys** — Click a wrist or foot lock to record its state from that frame. Press **S** to key the pose and the selected contact state. The contact lanes show locked and released keys separately.
 - **Two-handed props** — Release either hand while the other hand keeps the prop in place. The free fingers ease back to the captured motion, and the wrist eases into a keyed regrip.
@@ -64,16 +74,16 @@ For original frame rates or face capture, open **More tools → Capture settings
 - **Support height** — Set the height of a step or platform for selected foot contacts in **Multi Level**.
 - **Character Creator** — Improved eye and mouth morph mapping on compatible rigs.
 
-**Experimental tools**
+**⚠️ Experimental tools**
 
-- **Experimental · Prop release** — Rotate the model independently or map grip bones in the character rig. Use **Release both hands here** on the first frame without a grip. **Release from motion** estimates the flight path.
-- **Experimental · Animation layers** — Open **Edit animation**, add an IK layer, move its pivot and press **S** to set a key. Set the weight to **0%** to see the take without that layer. Undo with **Ctrl+Z**.
+- **Prop release** — Rotate the model independently or map grip bones in the character rig. Use **Release both hands here** on the first frame without a grip. **Release from motion** estimates the flight path.
+- **Animation layers** — Open **Edit animation**, add an IK layer, move its pivot and press **S** to set a key. Set the weight to **0%** to see the take without that layer. Undo with **Ctrl+Z**.
 
 [Full 5.1.1 notes](docs/RELEASE_5_1_1.md)
 
 ## Props in motion
 
-**Experimental** · Watch the support hand as the performer drops to one knee. In **Props**, set the moment a second hand joins the grip or leaves it. Fusion uses the recorded hands to place your FBX or OBJ. Try another model on the same take and export the character and prop together in one FBX.
+**⚠️ Experimental** · Watch the support hand as the performer drops to one knee. In **Props**, set the moment a second hand joins the grip or leaves it. Fusion uses the recorded hands to place your FBX or OBJ. Try another model on the same take and export the character and prop together in one FBX.
 
 | Two-handed grip | Bow tilt |
 |:---:|:---:|
@@ -117,7 +127,7 @@ The left column shows the recording. Open a character preview for the full 1080p
 
 - **Characters** — The offline build includes Manny, Quinn, the UE4 Mannequin and Mixamo Xbot. Preview the reconstructed RGB surface or [map a custom skeleton](docs/FUSION_EN.md#custom-fbx). Check the automatic bone matches and assign missing joints by hand.
 - **Support height** — Mark the frames where a foot rests on a raised surface. In **Multi Level**, set the height for that contact and click **Apply Correction**.
-- **Experimental · Motion cleanup** — Fusion checks elbow and wrist movement against the recording and accounts for the proportions of your rig. [Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) checks foot support and adds smoothing when it measures an improvement.
+- **⚠️ Experimental · Motion cleanup** — Fusion checks elbow and wrist movement against the recording and accounts for the proportions of your rig. [Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) checks foot support and adds smoothing when it measures an improvement.
 - **Travel** — Turn off **Follow Actor** to inspect the path. For a fixed camera, [Precision mode](docs/FUSION_EN.md#recording-and-travel) uses the performer’s height and a measured floor segment.
 - <a id="unreal-engine-metahuman-live-streaming"></a>**Face** — [Transfer facial motion](docs/FUSION_EN.md#face) to compatible blendshapes or facial bones. Export a Live Link Face CSV for a MetaHuman workflow.
 - **Several performers** — [Assign characters](docs/FUSION_EN.md#several-performers) to separate tracks and export one or all of them.
@@ -126,7 +136,7 @@ The left column shows the recording. Open a character preview for the full 1080p
 ## Known limitations
 
 - **Capture** — Wrapped or hidden fingers can open during a punch. Hands may intersect a custom mesh. Check fast landings, jump height and travel in depth against the recording.
-- **Experimental · Props** — Each take supports one prop. Check the direction of a hidden blade and the timing of fast grip changes. When the performer puts a prop down, mark the release frame so it stops following the hand.
+- **⚠️ Experimental · Props** — Each take supports one prop. Check the direction of a hidden blade and the timing of fast grip changes. When the performer puts a prop down, mark the release frame so it stops following the hand.
 - **Export** — The [FBX round trip](docs/TESTS.md#fbx-round-trip) checks how closely a pose survives export and reimport. Compare the motion with the recording to judge the capture itself.
 
 ## Author and support

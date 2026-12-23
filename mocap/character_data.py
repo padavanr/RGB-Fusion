@@ -13,7 +13,9 @@ class CharacterLoader(QThread):
     evicted=Signal(str)
     preparing=Signal(str)
     def __init__(self,parent=None):
+        from .fusion_experimental import enabled
         super().__init__(parent);self.condition=Condition();self.pending=OrderedDict();self.data={};self.windows={};self.stop=False;self.epoch=0;self.errors=set();self.texture_sources={}
+        self.postprocessing=enabled(parent)
     def request(self,path,frame=0,texture_source=None):
         key=str(path)
         with self.condition:
@@ -32,8 +34,9 @@ class CharacterLoader(QThread):
                     self.pending[key]=(index,self.epoch);self.condition.notify()
                 return window[1][index-window[0]]
         self.request(path,index);return None
-    def reset(self):
+    def reset(self, *, postprocessing=None):
         with self.condition:
+            if postprocessing is not None:self.postprocessing=postprocessing
             self.epoch+=1;self.pending.clear();self.windows.clear();self.errors.clear();self.texture_sources.clear();self.condition.notify()
     def close(self):
         with self.condition:self.stop=True;self.condition.notify()
@@ -52,6 +55,7 @@ class CharacterLoader(QThread):
                         arrays.clear();self.data.clear();epoch=self.epoch
                     if not self.pending:continue
                     key,(index,requested)=self.pending.popitem(last=False)
+                    postprocessing=self.postprocessing
                 try:
                     if key not in arrays:
                         while arrays and (len(arrays)>=8 or sum(sum(v.nbytes for v in asset.values() if hasattr(v,'nbytes')) for asset in self.data.values())>256*1024**2):
@@ -64,8 +68,11 @@ class CharacterLoader(QThread):
                         if sum(a.nbytes for a in asset.values())>192*1024**2:raise ValueError('Character preview exceeds memory limits.')
                         asset['key']=key
                         if (p/'animation-layers.json').is_file():
-                            from .retarget.layer_profile import preview_layers
-                            asset['layers'] = preview_layers(p)
+                            if postprocessing:
+                                from .retarget.layer_profile import preview_layers
+                                asset['layers'] = preview_layers(p)
+                            else:
+                                asset['layers_paused'] = True
                         from .name_overlay import character_samples
                         asset['name_samples']=character_samples(asset)
                         from .character_textures import load,validate_geometry
@@ -97,7 +104,7 @@ class CharacterLoader(QThread):
                     with self.condition:
                         if requested!=self.epoch:continue
                         self.windows[key]=(start,block,a.shape[0])
-                    self.ready.emit(key,dict(asset=self.data[key],frames=a.shape[0],palette=a.shape[1]))
+                    self.ready.emit(key,dict(asset=self.data[key],frames=a.shape[0],palette=a.shape[1],epoch=requested))
                     self.changed.emit()
                 except Exception as exc:
                     if self.stop or requested!=self.epoch:continue

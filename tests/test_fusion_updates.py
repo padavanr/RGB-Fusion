@@ -195,21 +195,50 @@ class ChannelTests(unittest.TestCase):
                 server.shutdown()
                 worker.join(timeout=3)
 
+    def test_checkout_manual_check_only_validates_manifest(self):
+        from mocap import paths
+        w = QMainWindow()
+        self.addCleanup(w.deleteLater)
+        w.log, w.status = Mock(), Mock()
+        menu = w.menuBar().addMenu('Help')
+        w.check_system_action = menu.addAction('Check System')
+        with patch.object(paths, 'ROOT', self.root), patch.object(channel, 'launch') as launch, \
+                patch('PySide6.QtNetwork.QNetworkAccessManager') as manager:
+            channel.attach(w)
+            ui = w.fusion_updates
+            self.addCleanup(APP.aboutToQuit.disconnect, ui.cancel)
+            self.assertIn(ui.action, menu.actions())
+            self.assertIsNone(ui.download)
+            self.assertFalse(hasattr(ui, 'startup'))
+            ui.action.trigger()
+            get = manager.return_value.get
+            reply = get.return_value
+            reply.readAll.return_value = self.manifest
+            reply.error.return_value = QNetworkReply.NoError
+            reply.attribute.return_value = 200
+            ui.download.finished(reply)
+            self.assertEqual(get.call_count, 1)
+            self.assertIn('5.0.2', w.status.setText.call_args.args[0])
+            self.assertIn('Git', w.status.setText.call_args.args[0])
+            self.assertIsNone(ui.ready)
+            launch.assert_not_called()
+
     def test_auto_install_preferences_manual_confirmation_and_cancellation(self):
         from mocap import paths, resource_safety
         w = QMainWindow()
         self.addCleanup(w.deleteLater)
         w.log, w.status = Mock(), Mock()
         w.busy = w.contact_saving = w.mamma_pending = False
-        w.check_system_action = w.menuBar().addMenu('Help').addAction('Check System')
+        menu = w.menuBar().addMenu('Help')
+        w.check_system_action = menu.addAction('Check System')
         with patch.object(paths, 'ROOT', self.app), patch.object(paths, 'HOME', self.app), \
                 patch.object(channel, 'Download') as downloader, patch.object(channel, 'launch') as launch:
-            channel.attach(w)
-            self.assertFalse(hasattr(w, 'fusion_updates'))
             (self.app/'.setup/offline-weights.json').touch()
             (self.root/'RGB Fusion.exe').touch()
             channel.attach(w)
             ui = w.fusion_updates
+            self.assertIn(ui.action, menu.actions())
+            self.assertIn(ui.action, ui.menu.actions())
             self.addCleanup(APP.aboutToQuit.disconnect, ui.quit)
             self.assertTrue(ui.check.isChecked() and ui.install.isChecked())
             ui.startup.timeout.emit()

@@ -11,7 +11,7 @@ import subprocess
 from urllib.parse import urlsplit
 
 
-VERSION = '5.1.2'
+VERSION = '5.1.3'
 PUBLIC_KEY = ('4543533120000000c89655d234b1835fa727e654d72da8dc28b735b20507607adeeb601f69250734'
               'a3a080e2aebd93410331645748b6e1a18686a1734b28805612ae656745e842e4')
 RELEASES = 'https://github.com/padavanr/RGB-Fusion/releases/'
@@ -146,7 +146,7 @@ def launch(app, manifest, data):
 
 class Download:
     """One bounded, cancellable Qt HTTP request chain. No partial data on disk."""
-    def __init__(self, owner, done):
+    def __init__(self, owner, done, *, check_only=False):
         from PySide6.QtCore import QTimer
         from PySide6.QtNetwork import QNetworkAccessManager
 
@@ -155,6 +155,7 @@ class Download:
         self.timeout.setSingleShot(True)
         self.timeout.timeout.connect(self.failed)
         self.done = done
+        self.check_only = check_only
         self.reply = None
 
     def start(self):
@@ -222,11 +223,14 @@ class Download:
             data = bytes(self.data)
             if self.manifest is None:
                 fields = verify_manifest(data)
-                if version(fields['version']) > version(VERSION):
+                if self.check_only:
+                    result = fields['version']
+                elif version(fields['version']) > version(VERSION):
                     self.manifest = data
                     self.get(asset_url(fields), fields['size'])
                     return
-                result = None
+                else:
+                    result = None
             else:
                 fields = verify_manifest(self.manifest)
                 verify_package(data, fields)
@@ -250,8 +254,13 @@ class Updates:
         self.explicit_exit = self.manual = False
         self.title = L('RGB Fusion updates', 'Обновления RGB Fusion')
         self.check_text = L('Check for updates…', 'Проверить обновления…')
+        self.action = menu.addAction(self.check_text, self.clicked)
+        if app is None:
+            # A checkout may inspect signed release metadata only, on request.
+            QApplication.instance().aboutToQuit.connect(self.cancel)
+            return
         self.menu = submenu = menu.addMenu(self.title + ' · ' + VERSION)
-        self.action = submenu.addAction(self.check_text, self.clicked)
+        submenu.addAction(self.action)
         submenu.addSeparator()
         try:
             settings = read_settings(path())
@@ -304,7 +313,7 @@ class Updates:
         self.action.setText(L('Cancel update check', 'Отменить проверку обновлений'))
         try:
             if self.download is None:
-                self.download = Download(self.window, self.completed)
+                self.download = Download(self.window, self.completed, check_only=self.app is None)
             self.download.start()
         except (ImportError, OSError, RuntimeError, ValueError):
             self.completed(False, None)
@@ -315,7 +324,8 @@ class Updates:
         self.action.setText(self.check_text)
 
     def clicked(self):
-        self.startup.stop()
+        if self.app is not None:
+            self.startup.stop()
         if self.ready:
             self.offer()
         elif self.download and self.download.reply is not None:
@@ -327,6 +337,16 @@ class Updates:
         from .language import localized as L
 
         self.action.setText(self.check_text)
+        if self.app is None and success:
+            if version(result) > version(VERSION):
+                message = L('RGB Fusion {0} is available. Update this source checkout with Git.',
+                            'Доступен RGB Fusion {0}. Обновите эту рабочую копию через Git.').format(result)
+            else:
+                message = L('RGB Fusion {0} · No newer update available.',
+                            'RGB Fusion {0} · Новых обновлений нет.').format(VERSION)
+            self.window.status.setText(message)
+            self.window.log.append(message)
+            return
         self.ready = result
         if result:
             self.action.setText(L('Install {0} and exit…', 'Установить {0} и выйти…').format(result[0]))
@@ -379,15 +399,17 @@ class Updates:
 
 
 def attach(window):
-    """Never start network checks from a developer checkout or smoke tests."""
+    """Reserve automatic downloads and patch installation for offline builds."""
     import sys
     from .paths import ROOT
     from PySide6.QtWidgets import QMenu
 
-    if (os.name != 'nt' or ROOT.name.lower() != 'app' or not (ROOT/'.setup/offline-weights.json').is_file()
-            or not (ROOT.parent/'RGB Fusion.exe').is_file() or any(arg.startswith('--smoke-') for arg in sys.argv)):
+    if os.name != 'nt' or any(arg.startswith('--smoke-') for arg in sys.argv):
         return
+    installed = (ROOT.name.lower() == 'app' and (ROOT/'.setup/offline-weights.json').is_file()
+                 and (ROOT.parent/'RGB Fusion.exe').is_file())
     for menu in window.menuBar().findChildren(QMenu):
         if window.check_system_action in menu.actions():
-            window.fusion_updates = Updates(window, menu, ROOT)
+            menu.addSeparator()
+            window.fusion_updates = Updates(window, menu, ROOT if installed else None)
             return

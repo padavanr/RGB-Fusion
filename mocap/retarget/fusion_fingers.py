@@ -299,7 +299,7 @@ def _rigid_rolls(chains, axes, narrow, surfaces, bones):
 
 
 def apply(rig, rest, indices, A, data, hand_angles, extra, thumb_spread=None,
-          tails=None, tips=None, skin_objects=None, handle_grip=None):
+          tails=None, tips=None, skin_objects=None, handle_grip=None, *, cc_relief=True):
     """Fill world-space rest deltas for mapped bones without touching wrists."""
     mapping = rig["semantic"]["easy_fingers"]
     surfaces = _rigid_surfaces(skin_objects, mapping, A) if skin_objects is not None else {}
@@ -338,7 +338,7 @@ def apply(rig, rest, indices, A, data, hand_angles, extra, thumb_spread=None,
                 continue
             curl = hand_angles[:, hand - 20, fi]
             if fi:
-                relief = _cc_index_relief(chains, side, curl, spread) if fi == 1 else None
+                relief = _cc_index_relief(chains, side, curl, spread) if cc_relief and fi == 1 else None
                 goal = _fingers(curl, fi, axes, narrow, relief)
             else:
                 goal = _thumb(curl, spread, axes, chain, chains[1])

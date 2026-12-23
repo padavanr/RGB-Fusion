@@ -20,7 +20,7 @@ class CaptureEntry(unittest.TestCase):
         self.button=QPushButton(self.owner)
         self.character=dict(id='main',name='Manny',kind='mixamo',animation='main/motion',
                        takes=[dict(folder='take-0',start=0.,frames=30,fps=30.)])
-        self.window=SimpleNamespace(busy=False,contact_saving=False,mamma_pending=False,
+        self.window=SimpleNamespace(busy=False,contact_saving=False,mamma_pending=False,experimental_postprocessing=True,
                     selected_character=lambda:self.character,characters=[self.character],
                     character_root=self.root,character_path=lambda r:(self.root/r).resolve(),
                     fusion_keyframes=self.button,motion_view=SimpleNamespace(scene_time=0.),
