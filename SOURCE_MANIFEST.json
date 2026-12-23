@@ -11,13 +11,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 3104,
-      "sha256": "d108e4db11f2ea6845f0239d2f58e9b657f21e9e3d33ea1895cf18b9451da949"
-    },
-    {
-      "path": "AGENTS.md",
-      "bytes": 3407,
-      "sha256": "08b608f4720f2f5aa38b1f64c3fa175adf7ad2413cacb32d721e679899bdb59d"
+      "bytes": 3249,
+      "sha256": "c7f45208f81ccdf72e6633886403a5c7b174fd3eba86f580ffa82ada9b19c654"
     },
     {
       "path": "LICENSE",
@@ -220,14 +215,9 @@
       "sha256": "07862167231b852f6b9105b210266868885bee8eb873438b12e2c16ba7e7981c"
     },
     {
-      "path": "docs/AGENT_GUIDE.md",
-      "bytes": 119020,
-      "sha256": "03a06542897cd8b7874fbd7320f43f941e8e915a4e32748697e5ba0e55e05021"
-    },
-    {
       "path": "docs/BUILD.md",
-      "bytes": 19844,
-      "sha256": "d876e25b05618c0ab187f7f121736b89034e8aff332f1518d21ff0efbd9d2816"
+      "bytes": 19834,
+      "sha256": "bb0174eb1c1b41245c3810759baa52a877cc1ce65ce802807dd23616c6c07d47"
     },
     {
       "path": "docs/BUILD_FROM_SOURCE.md",
@@ -266,13 +256,8 @@
     },
     {
       "path": "docs/MAMMA.md",
-      "bytes": 28671,
-      "sha256": "bb01dafa7b40312cbbee6381ce24d41a4c8c02b5237f1d286a76c3ce7e4269f6"
-    },
-    {
-      "path": "docs/MAMMA_AGENT_SETUP.md",
-      "bytes": 22437,
-      "sha256": "d1c41172268f4447b084f467faa3aad721736ed19b44d62105c0804a14733cfc"
+      "bytes": 28630,
+      "sha256": "e4e362befefe9d1a99f1da07ad5e17b9a7d18ebc30fe038c25e80266a5c989c0"
     },
     {
       "path": "docs/PERFORMANCE.md",
@@ -306,8 +291,8 @@
     },
     {
       "path": "docs/VALIDATION.md",
-      "bytes": 203134,
-      "sha256": "c4fa0c62eb04625c0c5ba882176b70307201b8179be9ea93c318b229f442773b"
+      "bytes": 203088,
+      "sha256": "b51ae6da9d6720fc3c8ab8aa3f7b0ead546a9871140323f73697ec9c6c8cf875"
     },
     {
       "path": "docs/images/blender-bone-stream-ui.png",
@@ -496,8 +481,8 @@
     },
     {
       "path": "docs/models/PROMPTHMR.md",
-      "bytes": 26269,
-      "sha256": "51a364667e348236a1a77f7e5344f81a7128773f855308fc53d9f5a92fd352ef"
+      "bytes": 25934,
+      "sha256": "b1fdb6a264b6248ca978dd321f02318ffcc751b34f79faf380fdfff952878610"
     },
     {
       "path": "docs/models/README.md",
@@ -6416,8 +6401,8 @@
     },
     {
       "path": "third_party/FlowHMR/README.md",
-      "bytes": 6150,
-      "sha256": "4ecb9de807e8a8d99fdf864acb667f6063d0fc734934d1fbb47ee9edaa45eb42"
+      "bytes": 6415,
+      "sha256": "032a67e72460da6ccd82c28b8edea939e3e02bd7b1a93628ad9240e70ea6a004"
     },
     {
       "path": "third_party/FlowHMR/RGB_MOCAP_PROVENANCE.json",
@@ -6436,8 +6421,8 @@
     },
     {
       "path": "third_party/FlowHMR/configs/README.md",
-      "bytes": 198,
-      "sha256": "c0d30af5e921bc81eb67e16f49bd2314715b083971aba7a302c5abe8f28876bc"
+      "bytes": 402,
+      "sha256": "a3b2271de776a41d7ac1536b3bca5312fbacb6b0b1bc2ddd2439d561c2cec5b0"
     },
     {
       "path": "third_party/FlowHMR/configs/accelerate/config_ddp.yaml",
@@ -9171,8 +9156,8 @@
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/README.md",
-      "bytes": 6972,
-      "sha256": "2687e8facbf78df165641c64c4c145062e947ecb095534fab79d6a8746987f5c"
+      "bytes": 6591,
+      "sha256": "34e6168ed1f0486602d0ec8533c3217ad260ac4f54de7a6435ddb19ba87e0f72"
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/__init__.py",
@@ -9306,8 +9291,8 @@
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/dataset_preparation/README.md",
-      "bytes": 5244,
-      "sha256": "463622dc1ad248713789bae471e86c6c842204ed5166ac9a0bf609c3918e2267"
+      "bytes": 1665,
+      "sha256": "7d1f0eff06ff21a6e7e41a7b13c103e659d67a52ab6024160b2e64b4c9014440"
     },
     {
       "path": "third_party/FlowHMR/third_party/vggt-omega/training/dataset_preparation/visualize_dataset_template.py",

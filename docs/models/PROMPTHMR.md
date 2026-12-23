@@ -364,7 +364,7 @@ Two short two-person clips (32 and 85 frames) were checked. Body/root/shape and
 corrected-body tensors remained exact, body/wrist joint positions were unchanged,
 and four Blender FBX imports retained fixed local finger rotations.
 
-## Files and agent/developer guide
+## Files and implementation
 
 | Item | Location |
 | --- | --- |
@@ -386,11 +386,6 @@ Cancelled/incomplete new work does not replace the saved active project. Verifie
 complete inference can be reused; changed models/inputs/adapters invalidate it.
 Tracking/mask intermediates can be much larger than final motion. Do not delete
 files from saved projects to repair them, or edit a ready runtime in place.
-
-For agent-assisted setup, ask: “Read AGENTS.md and docs/models/PROMPTHMR.md.
-Check Windows C++/CUDA prerequisites, run Setup_PromptHMR.cmd after my required
-license review, verify its CUDA checks and help import the exact model files.
-Preserve the other runtimes, models and projects.” Do not put credentials in chat.
 
 ## License
 

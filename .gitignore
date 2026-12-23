@@ -61,13 +61,20 @@ __pycache__/
 !.env.example
 *.pem
 *.key
+# Local workspace instructions and project notes
 AGENTS.md
-!/AGENTS.md
+AGENTS.override.md
+AGENT_GUIDE.md
+MAMMA_AGENT_SETUP.md
+PROJECT_CONTEXT.md
 CLAUDE.md
+CLAUDE.local.md
 GEMINI.md
 CODEX.md
 .agents/
+.claude/
 .codex/
+.gemini/
 .vscode/
 .idea/
 third_party/**/.git/
