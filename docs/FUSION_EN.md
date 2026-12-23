@@ -6,7 +6,7 @@
 
 **Open video → Choose character → Run RGB Fusion → Export FBX**
 
-Start here for ordinary capture and character transfer. The standard settings include [automatic pose alignment](#retargeting-and-the-t-pose-reference), [support height](#support-height), Character Creator face mapping and Easy FBX export checks.
+Start here for ordinary capture and character transfer. The standard settings include [retargeting](#retargeting-a-saved-character), [support height](#support-height), Character Creator face mapping and Easy FBX export checks.
 
 **File → New Project** (`Ctrl+N`) clears the active workspace without restarting. Saved files and recent projects are kept. To retain unsaved work, cancel and use **Save Project As** first.
 
@@ -34,9 +34,11 @@ This adjusts existing RGB Fusion or FlowHMR foot contacts in both modes. Frames 
 
 Use **RGB Fusion.zip** for the ready-to-run Windows build. You need Windows x64, an NVIDIA GPU with a current driver and OpenGL 4.3 support. The extracted folder occupies about **80 GB**. We recommend **100 GB of free space** in addition to the ZIP. Allow extra space for large projects.
 
+Already on **5.1.3**? Choose **Help → Check for updates…**. Save your work and install the update when prompted.
+
 Already running **5.1.0–5.1.2**? Choose **Help → RGB Fusion updates → Check for updates…**. Save your project, install the update and restart Fusion.
 
-[Download RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe) for 5.1.3. Check the SHA-256 in the [release notes](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.3). If Fusion is already extracted, skip to [updating your copy](#updating-an-extracted-500-installation).
+[Download RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe) for 5.1.3. Check the SHA-256 in the [release notes](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.4). If Fusion is already extracted, skip to [updating your copy](#updating-an-extracted-500-installation).
 
 For a first installation, use the ZIP option in the same window and choose **Save ZIP**. It assembles the original 68.36 GB offline archive and verifies it. To resume, choose the same path. If you have the ZIP, use it.
 
@@ -55,7 +57,7 @@ The [release notes](PUBLIC_BETA.md#components-and-use) describe the included com
 
 ### Updating an extracted 5.0.0 installation
 
-Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe) and drop the folder that contains `RGB Fusion.exe` and `App` into the window. Check the counts and select **Install 5.1.3**. The first update is manual. It needs no additional download. Backups go to `App\.setup`. If interrupted, rerun the same patch. If a file differs from a known version, preserve your edits and check the folder.
+Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe) and drop the folder that contains `RGB Fusion.exe` and `App` into the window. Check the counts and select **Install 5.1.3**. The first update is manual. It needs no additional download. Backups go to `App\.setup`. If interrupted, rerun the same patch. If a file differs from a known version, preserve your edits and check the folder.
 
 After installation, **Help → RGB Fusion updates** shows the installed version. The patched Windows build enables two independent options by default.
 
@@ -117,11 +119,13 @@ Wait for the character to update after an edit. If needed, choose **Update chara
 
 In the offline build, **Choose character** offers the reconstructed RGB surface, UE5 Manny, UE5 Quinn, the UE4 Mannequin and Mixamo Xbot. The body files needed to display the RGB surface are included. See the [character terms](../assets/mannequins/NOTICE.md).
 
-### Retargeting and the T-pose reference
+### Retargeting a saved character
 
-Before transferring a Fusion take, the solver automatically aligns the character’s arms to the source T-pose reference. It rotates each upper arm and forearm into alignment, even when the arms start in an A-pose or bend at different angles. On new imports with four mapped finger bases per hand, Fusion also measures the palm plane to set forearm twist and wrist orientation. With older imports or missing finger data, the wrist follows the forearm. Reimport a compatible character to use palm alignment. Its bind pose, bone hierarchy and lengths stay intact. The first key contains captured movement. You do not need to add a T-pose frame to the recording.
+Right-click a character already in the project, choose **Retarget** and select the source performer. Fusion reuses the saved rig and the captured movement. Opening a project preserves the existing animation. Retargeting again replaces the baked movement.
 
-This alignment works with **5.1 post-processing** on or off. Retarget an existing take again to use it. Check the [bone mapping](#custom-fbx), especially on a custom rig. The direction of a bone alone cannot determine twist around its axis, and alignment cannot repair a missing or incorrect mapping. Review shoulder, elbow and wrist rotations after transfer.
+For the automatic corrections used in 5.1.2, enable **Help → Experimental → 5.1 post-processing** before retargeting.
+
+Fusion uses the elbow-to-wrist direction to align the forearm. The wrist shares the forearm’s initial alignment and keeps its own captured rotation. The bind pose, hierarchy and bone lengths stay intact. Check the [bone mapping](#custom-fbx) on custom rigs and review the elbows and wrists where the hands pass close together.
 
 ### Automatic motion cleanup
 

@@ -205,27 +205,7 @@ def import_character(filename, out, *, inspect_only=False, custom=None):
     rig['face_morphs']=rig_names(meshes)
     if preset_profile:rig['preset_profile']=preset_profile
     Path(io_path(out/f'{kind}-rig.json')).write_text(json.dumps(rig,ensure_ascii=False),encoding='utf8')
-    # Store only measured rest offsets. No change to skin bind or imported actions.
-    knuckles = np.zeros((2, 4, 3))
-    for side, label in enumerate(('Left', 'Right')):
-        for index, digit in enumerate(('Index', 'Middle', 'Ring', 'Pinky')):
-            role = label + 'Hand' + digit + '1'
-            if kind == 'vrm':
-                key = label.lower() + ('Little' if digit == 'Pinky' else digit) + 'Proximal'
-                name = semantic.get(key)
-            elif kind == 'pmx':
-                name = ('人指', '中指', '薬指', '小指')[index] + '１.' + label[0]
-            elif 'easy_fingers' in semantic:
-                name = semantic['easy_fingers'].get(role)
-            else:
-                names = [n for n in parents if n.rsplit(':', 1)[-1] == role]
-                name = names[0] if len(names) == 1 else None
-            if name not in parents:
-                knuckles[side] = 0.
-                break
-            point = arm.matrix_world @ arm.data.bones[name].head_local
-            knuckles[side, index] = np.asarray(point) @ A - rest[20 + side]
-    np.savez(io_path(out/f'{kind}-canonical.npz'),rest=rest,names=mapping,parents=PARENTS,knuckles=knuckles)
+    np.savez(io_path(out/f'{kind}-canonical.npz'),rest=rest,names=mapping,parents=PARENTS)
     from .blender_geometry import register
     report('Registering soles, palms and humanoid proportions')
     register(out,kind,rig,arm,mapping,rest)

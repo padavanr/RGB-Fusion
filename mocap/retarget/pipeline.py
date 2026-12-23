@@ -5,9 +5,9 @@ import numpy as np
 from . import solver as m, stabilize as stab, surface, measured as t, foot_calibration
 from .calibration import clavicle_rotations,desired,reorient_pose
 
-def run(folder,kind,*,fusion=False):
+def run(folder,kind):
  original_safe=m.source_safe_reach;original_two=m.two_bone
- try:return _run(folder,kind,fusion=fusion)
+ try:return _run(folder,kind)
  finally:
   m.source_safe_reach=original_safe;m.two_bone=original_two
 
@@ -34,7 +34,7 @@ def _retarget_root(source, rest, ratio):
     return root
 
 
-def _run(folder,kind,*,fusion=False):
+def _run(folder,kind):
  OUT=Path(folder);label='motion'
  os.environ['PERFORMANCE_FAST']='1';os.environ['STOP_STAGNATION']='1'
  m.OUT=m.PREVIOUS=OUT;m.LABEL=label
@@ -53,12 +53,7 @@ def _run(folder,kind,*,fusion=False):
  # PMX pelvis and first spine can be siblings with nearly coincident pivots.
  # Seed the pelvis with the same native rotation used by characterize.
  pelvis_world=native[:,0] if kind=='pmx' else None
- arms=None
- if fusion:
-  from .fusion_reference import arm_reference
-  with np.load(OUT/'motion-source-neutral.npz') as body:
-   arms=arm_reference(source['rest'],rest,body['rest'],target.get('knuckles'))
- local=m.baseline(source['world'],source['rest'],rest,pelvis_world=pelvis_world,arms=arms)
+ local=m.baseline(source['world'],source['rest'],rest,pelvis_world=pelvis_world)
  local,cal=m.corrected_world(local,m.PARENTS,label,geo)
  root=_retarget_root(source,rest,ratio);p,w=m.fk(local,rest,root)
  raw=dict(local=local,root=root,points=p,world=w,rest=rest,names=target['names'],ratio=ratio,**cal)
@@ -102,7 +97,4 @@ def _run(folder,kind,*,fusion=False):
   restore_take_space(data,source)
   np.savez(path,**data)
  m.source_safe_reach=original_safe;m.two_bone=original_two
- result=dict(seconds=time.perf_counter()-started,fixed_length_error_mm=float(abs(length-expect).max()*1000),frames=len(active))
- if arms is not None:
-  result['t_pose']=dict(arm_rotations=arms.tolist())
- return result
+ return dict(seconds=time.perf_counter()-started,fixed_length_error_mm=float(abs(length-expect).max()*1000),frames=len(active))

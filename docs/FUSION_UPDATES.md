@@ -16,8 +16,8 @@ again. [Which tools are affected?](FUSION_EN.md#experimental-post-processing)
 ### Updating the original 5.0.0 archive
 
 The original Windows archive needs a one-time update. Close RGB Fusion, download
-[RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe),
-check its SHA-256 against the [5.1.3 release](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.3)
+[RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe),
+check its SHA-256 against the [5.1.3 release](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.4)
 and run it. Choose the extracted
 folder containing `RGB Fusion.exe` and `App`. Keep the original ZIP. No second
 download of the full archive is required. The initial EXE is a bootstrap and
@@ -67,6 +67,8 @@ you request a check. It reports the version in the status bar and log.
 Source checkouts use Git for updates. Fusion does not download the patch
 executable or install it in a source checkout.
 
+The earlier 5.1.3 updater may show **5.1.4** in the installation prompt. This is the numeric update identifier for the revised 5.1.3 build. After the update, the desktop and installer continue to display **5.1.3**.
+
 ## Building a release on Windows
 
 Use the isolated managed Python, Windows PowerShell, .NET Framework 4.8 and the
@@ -101,7 +103,7 @@ part digests in installer/parts.sha256 together. The public ZIP and part hashes
 refer to the original base. The signed update contains the changed code. The
 full ZIP download is never invoked by --check, --apply or --after-exit.
 
-For subsequent releases, update `VERSION` in
+For subsequent releases, choose a numeric update ID above 5.1.4. Set `__build__` to the new application version for an ordinary release. Update `VERSION` in
 [`mocap/fusion_updates.py`](../mocap/fusion_updates.py) and `__version__` in
 [`mocap/__init__.py`](../mocap/__init__.py) together. The builder includes both.
 Align the project metadata and source manifest, keep the same public key

@@ -6,11 +6,11 @@ The most useful places to pause are the hands as the feet leave the ground in th
 
 ## Fusion 5.1.3
 
-We transferred a saved 126-frame take at 25 fps to UE5 Manny, UE5 Quinn, the UE4 mannequin and a Mixamo rig. In the rotation-only reference pose, both arm segments and palm orientations matched the Fusion reference on all four imports. We also tested Manny with automatic cleanup enabled and with a saved sword profile. Toggling **Experimental** included or excluded the sword from the export and preserved its profile.
+We replayed the same 126-frame take on UE5 Manny in 5.1.0, 5.1.1 and 5.1.2. All three builds produced identical preview animation. The current version matched it with **5.1 post-processing** enabled. On Quinn, Mixamo and Character Creator, Blender also compared twelve mesh FBX exports from 5.1.2 and the current build across a turn and a burpee. Bone matrices and skinned vertex positions matched on all 1,296 exported frames.
 
-Blender reopened all seven FBX exports with the original frame count and rate. The largest measured differences from the corresponding baked animation were below **0.01 mm** and **0.001°**. These figures measure export fidelity on this take. Review the bone mapping and wrist twist on other rigs.
+With post-processing off, we compared rigs saved before 5.1.3 and added in the original 5.1.3. The five pairs covered Manny, Quinn, Mixamo and Character Creator on a turn, plus Character Creator during a burpee. All **1,188 frames** across the ten transfers matched their paired animation and support intervals. Blender reopened the ten FBX files. Readback differed from the baked transforms by less than **0.013 mm** and **0.003°**. This measures export fidelity. It does not measure pose accuracy against a motion-capture reference.
 
-The local Windows suite passed **982 tests**. We applied the cumulative update twice on isolated copies of the application files from 5.0.0, the early patch and versions 5.1.0 through 5.1.2. All 402 Python modules matched the release source. We checked recovery after interruption, rollback on a locked file and refusal to overwrite modified code. On an isolated 5.1.2 installation upgraded to 5.1.3, the English and Russian interfaces retained the checkbox setting across restarts. We checked the update command against a local copy of the signed manifest. These checks used one PC and a saved capture.
+We applied the cumulative update twice on isolated copies of 5.0.0, the early patch and 5.1.0 through the original 5.1.3. All 402 application modules matched the source. We also checked rollback, interrupted installation, rejection of locally changed modules and English and Russian menus on Windows.
 
 ## Fusion 5.1
 

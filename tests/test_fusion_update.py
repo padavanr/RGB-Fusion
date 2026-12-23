@@ -14,9 +14,18 @@ from tools import package_fusion_update as package
 
 class PackageTests(unittest.TestCase):
     def test_update_version_matches_installed_package(self):
-        from mocap import __version__
-        self.assertEqual(__version__, package.channel.VERSION)
-        self.assertEqual(len(package.channel.version(__version__)), 3)
+        from mocap import __build__, __version__
+        channel = package.channel
+        self.assertEqual(__version__, channel.DISPLAY_VERSION)
+        self.assertEqual(len(channel.version(__version__)), 3)
+        if __build__ == '5.1.3a':
+            self.assertEqual((__version__, channel.VERSION), ('5.1.3', '5.1.4'))
+            self.assertGreater(channel.version(channel.VERSION), channel.version(__version__))
+            with self.assertRaises(ValueError):
+                channel.asset_url(dict(version=channel.VERSION))
+        else:
+            self.assertEqual(__build__, __version__)
+            self.assertEqual(__version__, channel.VERSION)
 
     def test_strict_module_list(self):
         for path in ('../mocap/a.py', 'App/mocap/a.py', 'mocap/../config/a.py',

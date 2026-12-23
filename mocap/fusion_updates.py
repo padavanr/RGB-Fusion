@@ -11,7 +11,10 @@ import subprocess
 from urllib.parse import urlsplit
 
 
-VERSION = '5.1.3'
+from . import __version__ as DISPLAY_VERSION
+
+# Installed 5.1.x clients compare three integers and resolve the same numeric tag.
+VERSION = '5.1.4'
 PUBLIC_KEY = ('4543533120000000c89655d234b1835fa727e654d72da8dc28b735b20507607adeeb601f69250734'
               'a3a080e2aebd93410331645748b6e1a18686a1734b28805612ae656745e842e4')
 RELEASES = 'https://github.com/padavanr/RGB-Fusion/releases/'
@@ -259,7 +262,7 @@ class Updates:
             # A checkout may inspect signed release metadata only, on request.
             QApplication.instance().aboutToQuit.connect(self.cancel)
             return
-        self.menu = submenu = menu.addMenu(self.title + ' · ' + VERSION)
+        self.menu = submenu = menu.addMenu(self.title + ' · ' + DISPLAY_VERSION)
         submenu.addAction(self.action)
         submenu.addSeparator()
         try:
@@ -343,7 +346,7 @@ class Updates:
                             'Доступен RGB Fusion {0}. Обновите эту рабочую копию через Git.').format(result)
             else:
                 message = L('RGB Fusion {0} · No newer update available.',
-                            'RGB Fusion {0} · Новых обновлений нет.').format(VERSION)
+                            'RGB Fusion {0} · Новых обновлений нет.').format(DISPLAY_VERSION)
             self.window.status.setText(message)
             self.window.log.append(message)
             return

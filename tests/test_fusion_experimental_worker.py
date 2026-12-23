@@ -29,7 +29,7 @@ class ExperimentalWorkerTests(unittest.TestCase):
         receipt = dict(frames=30, fps=30., source_stats={})
         anchors = dict(frames=30, roles=['Root'])
         with (patch('mocap.retarget.source.prepare', return_value=receipt),
-              patch('mocap.retarget.pipeline.run', return_value={}),
+              patch('mocap.retarget.pipeline.run', return_value={}) as transfer,
               patch('mocap.retarget.fusion_polish.polish') as polish,
               patch('mocap.retarget.fusion_polish.verify_bake') as verify,
               patch('mocap.retarget.adaptive_retarget.adapt', return_value={}) as adapt,
@@ -39,6 +39,7 @@ class ExperimentalWorkerTests(unittest.TestCase):
               patch.object(worker, 'invoke') as bake):
             worker.main(['--request', str(request)])
         folder = output/'take-0'
+        transfer.assert_called_once_with(folder, 'mixamo')
         polish.assert_called_once_with(project, folder, 'mixamo', receipt, result)
         verify.assert_called_once_with(folder, receipt)
         enabled = options.get('experimental_postprocessing') is True

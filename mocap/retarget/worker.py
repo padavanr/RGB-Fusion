@@ -294,7 +294,7 @@ def main(args):
                 receipt=prepare(project,job['result'],folder)
                 report(f'Take {i+1}/{len(job["takes"])}: solving contact retargeting')
                 fusion = (project/'rgb_fusion.json').is_file()
-                diagnostic=run(folder,kind,fusion=fusion)
+                diagnostic=run(folder,kind)
                 from .fusion_polish import polish, verify_bake
                 fusion_initial = experimental and kind == 'mixamo' and job['result'] == 'initial' and fusion
                 if fusion_initial:

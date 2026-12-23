@@ -19,7 +19,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
-from mocap import __version__, fusion_updates as channel
+from mocap import __build__, __version__, fusion_updates as channel
 
 LEGACY = '492cde8533e011b29e05140b6b87d688252576d196dacf2c22c7dd6ccc13f477'
 PREFIX = 'RGB Fusion/'
@@ -170,12 +170,13 @@ def build(archive, paths, output, source=ROOT, prior=None):
         work = Path(temp)
         count = payload(archive, paths, work / 'patch.zip', source, prior)
         channel.version(channel.VERSION)
-        (work/'version').write_text(channel.VERSION, encoding='ascii')
+        (work/'version').write_text(__version__, encoding='ascii')
+        revision = 1 if __build__ == '5.1.3a' else 0
         (work/'release_version.cs').write_text(
             'using System.Reflection;\n'
             f'[assembly: AssemblyVersion("{channel.VERSION}.0")]\n'
-            f'[assembly: AssemblyFileVersion("{channel.VERSION}.0")]\n'
-            f'[assembly: AssemblyInformationalVersion("{channel.VERSION}")]\n',
+            f'[assembly: AssemblyFileVersion("{__version__}.{revision}")]\n'
+            f'[assembly: AssemblyInformationalVersion("{__version__}")]\n',
             encoding='ascii')
         subprocess.run([str(compiler), '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
                         '/codepage:65001', '/utf8output', '/r:System.Windows.Forms.dll',
@@ -198,7 +199,9 @@ def release(archive, paths, directory, previous, key):
     if manifest.exists() or output.exists() or not key.is_file():
         raise ValueError('Choose a new release directory and an existing signing key')
     channel.version(channel.VERSION)
-    if __version__ != channel.VERSION:
+    channel.version(__version__)
+    micro = (__build__, __version__, channel.VERSION) == ('5.1.3a', '5.1.3', '5.1.4')
+    if not micro and (__version__ != channel.VERSION or __build__ != __version__):
         raise ValueError('Update mocap/__init__.py to match the release version')
     prior = history(previous)
     for module in ('mocap/fusion_updates.py', 'mocap/__init__.py'):

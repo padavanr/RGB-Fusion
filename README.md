@@ -2,7 +2,7 @@
 
 **Turn a video into character animation.** Choose a rig, capture the performance, review the motion on a floor grid and export an FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
-**[Download the Windows updater · 5.1.3](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.3) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
+**[Download the Windows updater · 5.1.3](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.4) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
 
 [Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-513) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
 
@@ -12,9 +12,9 @@
 
 The standard workflow opens by default. **Support height** is available in **Multi Level**. Turn on ⚠️ **Help → Experimental → 5.1 post-processing** for [props, animation layers and extra cleanup](#experimental).
 
-Before retargeting, Fusion automatically aligns the character’s arms to a [T-pose reference](docs/FUSION_EN.md#retargeting-and-the-t-pose-reference) using rotation offsets. The original bind pose and bone lengths stay intact. This works in both modes.
+Forearms and wrists use the same alignment as in 5.1.2. To [retarget a take](docs/FUSION_EN.md#retargeting-a-saved-character), select a character you already added. You can reuse the saved rig without importing the FBX again. Fusion preserves the bind pose and bone lengths.
 
-Use **Help → Check for updates…** directly in 5.1.3. [Full release notes](docs/RELEASE_5_1_3.md)
+Already on 5.1.3? Choose **Help → Check for updates…**. [Full release notes](docs/RELEASE_5_1_3.md)
 
 **⚠️ Experimental · Hand grips** &nbsp; Watch how the fingers adapt to a sword and a rifle.
 
@@ -26,7 +26,8 @@ Use **Help → Check for updates…** directly in 5.1.3. [Full release notes](do
 
 | Starting point | Steps for the current release |
 |---|---|
-| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.3/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.3**. |
+| **5.1.3** | Choose **Help → Check for updates…**, save your work and restart after installation. |
+| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.3**. |
 | **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.3**. You can reuse the extracted installation. |
 | **5.1.0–5.1.2** | Open **Help → RGB Fusion updates → Check for updates…**. Save your work, install the patch and restart Fusion. Your models, projects and settings stay in place. |
 
@@ -54,7 +55,7 @@ Enable ⚠️ **Help → Experimental → 5.1 post-processing** to use the tools
 
 | ⚠️ Experimental tools | What they do |
 |---|---|
-| [Adaptive arms and Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) | Adjust free elbows and wrists for the character’s proportions and refine hand and knee motion on compatible Character Creator rigs. Pulse checks jitter and foot support before adding a cleanup layer to a new take. |
+| [Adaptive arms and Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) | For automatic cleanup as in 5.1.2, enable post-processing before retargeting. Adjust free elbows and wrists for the character’s proportions and refine hand and knee motion on compatible Character Creator rigs. Pulse checks jitter and foot support before adding a cleanup layer to a new take. |
 | [Props and grips](#props-in-motion) | Fit an FBX or OBJ to the recorded hands, map an embedded prop, adjust fingers to a [Rod handle](docs/FUSION_EN.md#manual-tracking-of-a-straight-handle) and key handoffs. Release a prop in place or simulate a drop or throw. |
 | [IK layers and keys](docs/FUSION_EN.md#ik-pivot-correction-layers) | Adjust a pose around a pivot, animate the layer’s influence, key wrist and foot contacts and control the transition between poses. |
 

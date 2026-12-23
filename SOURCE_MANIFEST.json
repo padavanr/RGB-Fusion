@@ -21,8 +21,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 13523,
-      "sha256": "0020e9b6108b224e020febdc3aca50ba6530791792cbafaf8b70adf33c8d6293"
+      "bytes": 13730,
+      "sha256": "776719b20af7833ccaef6af078e5b1404573503b6235a2cf18c0f6826b0b62fd"
     },
     {
       "path": "RGBMoCap.cmd",
@@ -246,18 +246,18 @@
     },
     {
       "path": "docs/FUSION_EN.md",
-      "bytes": 27880,
-      "sha256": "e1382fa39489fca3922d01654fd49d46771f389d6527432d219394df4acd436d"
+      "bytes": 27658,
+      "sha256": "071e289bedf4ebb1198fa932dfd10963f23065167124f78cbc790dd4298b341c"
     },
     {
       "path": "docs/FUSION_RU.md",
-      "bytes": 53197,
-      "sha256": "9397b68c51f1756f0a2e39a27e1114298cecaff12ac850c9a1eb88938fed2e6d"
+      "bytes": 53010,
+      "sha256": "46a4a38def1de744f20d1dd94bc2f25766d763bf82ea10dfaafcedc95e943a8c"
     },
     {
       "path": "docs/FUSION_UPDATES.md",
-      "bytes": 14773,
-      "sha256": "a4bf1e0148f4b27d0d926a15284f4ca30dc2c4ab18a12d9b0efc38dc08521563"
+      "bytes": 15101,
+      "sha256": "4eb053b76afb01bb90b37c740e8670ffb9b9507bbcb71d6db4007ea2c4d39973"
     },
     {
       "path": "docs/MAMMA.md",
@@ -296,13 +296,13 @@
     },
     {
       "path": "docs/RELEASE_5_1_3.md",
-      "bytes": 2377,
-      "sha256": "33d4a2a64494bce6b5c54ef8e68092d9219b561e88ef5c252d99507ccce9478c"
+      "bytes": 1482,
+      "sha256": "bd2013c25625ebde936ed27d76744680bf5f903a6ac1644118b04cc796366262"
     },
     {
       "path": "docs/TESTS.md",
-      "bytes": 18258,
-      "sha256": "ef2ff7df9d5c8034869225d3a8e36d4ad6b034146d079773488f3c19049d4dff"
+      "bytes": 18201,
+      "sha256": "bed91a90abc326d8e52755db7131ea784762feaa5b8887c7d448d1ef035399bb"
     },
     {
       "path": "docs/UNREAL_LIVE_LINK.md",
@@ -1476,8 +1476,8 @@
     },
     {
       "path": "mocap/__init__.py",
-      "bytes": 80,
-      "sha256": "df900b0e71896a2f9d3e0b73668ef60cb98cd2b2b5ef3fe2da384e551ca94629"
+      "bytes": 101,
+      "sha256": "2a2dc9e03d832260e69fbb04249b5607c7fbe3331b42f0f79ffd6c1280504e69"
     },
     {
       "path": "mocap/anatomical_ik.py",
@@ -2081,8 +2081,8 @@
     },
     {
       "path": "mocap/fusion_updates.py",
-      "bytes": 17794,
-      "sha256": "8b76c249a31244b5268d4f7a57db8aa66bff6909a63e911ed2abbb606325b019"
+      "bytes": 17939,
+      "sha256": "42dafe6371eefc6eb322bc69e2f4fdc80469d4995716832329beb196a6e0ff8a"
     },
     {
       "path": "mocap/fusion_worker.py",
@@ -2821,8 +2821,8 @@
     },
     {
       "path": "mocap/retarget/blender_io.py",
-      "bytes": 29379,
-      "sha256": "f79133c2748e2673725081367436ce6c0ae81f7d17f59d781a9479fbd889e1eb"
+      "bytes": 28277,
+      "sha256": "d152070333fe07ff24149dbd7bf27dad712b3a23ffe9f90352492d943ccfdfcd"
     },
     {
       "path": "mocap/retarget/blender_soma.py",
@@ -2966,8 +2966,8 @@
     },
     {
       "path": "mocap/retarget/fusion_reference.py",
-      "bytes": 2345,
-      "sha256": "fec8ba29ad3d020120cb036a937824fdc20259188a61270da41bf9d74f81dd01"
+      "bytes": 78,
+      "sha256": "9af0d8d140b398e682de8c544f1b393e62aa41245f20c82303002171572fd476"
     },
     {
       "path": "mocap/retarget/gait_export.py",
@@ -3046,8 +3046,8 @@
     },
     {
       "path": "mocap/retarget/pipeline.py",
-      "bytes": 7248,
-      "sha256": "a8cd9a875ab6f445a355c868621ff45f52e5e8c322f05b52cdb095f3c8dce796"
+      "bytes": 6899,
+      "sha256": "6bf202b939eae67b5f02bfabc140704672651ef413ce87ea71a543f548e472b0"
     },
     {
       "path": "mocap/retarget/pivot_layers.py",
@@ -3151,8 +3151,8 @@
     },
     {
       "path": "mocap/retarget/solver.py",
-      "bytes": 63545,
-      "sha256": "c6ce43c972d5fb971b1c336f0f93eef1273f250301b8281895a829113e388c9e"
+      "bytes": 63407,
+      "sha256": "436adfafbca5a97021aaba662c13049d2498002f2d39215ccc0e4bad60d959e0"
     },
     {
       "path": "mocap/retarget/source.py",
@@ -3191,8 +3191,8 @@
     },
     {
       "path": "mocap/retarget/worker.py",
-      "bytes": 18125,
-      "sha256": "2d863d375e674c8fc642f347695f58530f36c5c34503c1b4576df65b276a73e0"
+      "bytes": 18111,
+      "sha256": "0b657a333038414200f7a406a8d1bcacbd58a697c4fa1ee29bf1f781b389d284"
     },
     {
       "path": "mocap/rgb_fusion.py",
@@ -3821,8 +3821,8 @@
     },
     {
       "path": "tests/test_fusion_experimental_worker.py",
-      "bytes": 4811,
-      "sha256": "3180185ca0b160e4ad709db4ed4e5d4c1c00f7b38d812c544b7e309562877589"
+      "bytes": 4882,
+      "sha256": "fbaac6986366fc818e6ad7dadafb3960a57958d09067092fb2362853a0f1c4ff"
     },
     {
       "path": "tests/test_fusion_fingers.py",
@@ -3930,14 +3930,9 @@
       "sha256": "e93db34d23ded4cd7011646b956f449569fab420cb6720f481984c802ee93176"
     },
     {
-      "path": "tests/test_fusion_t_reference.py",
-      "bytes": 3603,
-      "sha256": "16987db8117bbe27d23e5352d002b21d891dd98260c567c0c24a5e68d1d8faf4"
-    },
-    {
       "path": "tests/test_fusion_update.py",
-      "bytes": 8633,
-      "sha256": "d3dcdafc2509dbe59d8aca88fd3e5f24601aedbe2333cf1ecb63daed507a60ad"
+      "bytes": 9119,
+      "sha256": "6e4d191443ec3dfa4a90eee5e6fe5aad2c0f03733d3183c8d8b9a0e43d346edd"
     },
     {
       "path": "tests/test_fusion_updates.py",
@@ -14966,8 +14961,8 @@
     },
     {
       "path": "tools/package_fusion_update.py",
-      "bytes": 12702,
-      "sha256": "dcad7bf03eac0eaf02471c4331b050db7bbaa88b48ef72e49c1ca3763ba271bc"
+      "bytes": 12926,
+      "sha256": "f29db80365f85d73b62559058aeb775a6520ecb41b00d6f49a60721109297380"
     },
     {
       "path": "tools/package_public_beta.py",
