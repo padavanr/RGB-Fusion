@@ -61,14 +61,10 @@ not individual frames.
 
 ### Preparing a public dataset
 
-The [dataset preparation guide](dataset_preparation/README.md) explains three agent-facing workflows:
-[download and convert](dataset_preparation/download_and_convert.md),
-[cleaning](dataset_preparation/clean.md), and
-[visual review](dataset_preparation/visualize_and_review.md). The visual-review workflow uses a
-[Python template](dataset_preparation/visualize_dataset_template.py) to export real loader samples
-as RGB, depth, and GLB assets in a static review site. Start Claude Code or Codex from the repository
-root and give it the path to the appropriate prompt together with the required dataset input; the
-prompt does not need to be copied into the conversation.
+The [dataset preparation guide](dataset_preparation/README.md), adapted for RGB Fusion,
+covers conversion, quality checks and visual review. The
+[Python template](dataset_preparation/visualize_dataset_template.py) exports loader samples
+as RGB, depth and GLB assets for a static review site.
 
 The optional [Supervised geometric filtering](curation/README.md) pipeline reads the same layout.
 Users need to provide their own binary labels to train the filtering model.

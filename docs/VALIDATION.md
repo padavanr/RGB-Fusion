@@ -978,9 +978,9 @@ outputs were kept outside the public checkout.
   passed. Reimported FBX rest-joint positions matched the imported character's
   original rest pose within 0.1 mm; no armature-object transform keys were found.
   The PMX VMD also loaded with Blender MMD Tools.
-- The source checker was corrected to accept the approved README samples and
-  root agent guide, ignore untracked local model data, and still reject model
-  files accidentally tracked by Git. Archive and Git-checkout cases were tested.
+- The source checker accepted approved README samples, ignored untracked
+  local model data and rejected model files accidentally tracked by Git.
+  Archive and Git-checkout cases were tested.
 - Local documentation links resolved. The source manifest was refreshed after
   the small documentation and checker fixes.
 
@@ -1302,7 +1302,7 @@ Pre-publication regression audit (2026-10-30, same Windows 11 / RTX 5090 PC):
   recorded zero loader-change events and zero frame swaps. This specifically
   checks the short/final-window repaint regression, not long-duration stability.
 - Test scripts, licensed inputs, runtime copies, logs and generated motion were
-  kept outside the publishable checkout. Main, user, per-model, build and agent
+  kept outside the publishable checkout. The project, user, per-model and build
   guides were checked against current controls, file requirements and limits.
 
 ### Person-selection responsiveness (2026-10-30)
@@ -2182,7 +2182,7 @@ webcam benchmark or a guarantee of sustained FPS or leak freedom.
 ## PEAR publication review and offline regression (2026-11-01)
 
 Verified the PEAR paper citation against the pinned official README, updated
-installation/model/agent guides, current live timings, storage and cleanup
+installation and model guides, current live timings, storage and cleanup
 instructions, and kept offline resource modes distinct from live preview.
 Setup now marks adapted upstream files and records their pinned provenance.
 Saved-workspace validation rejects PEAR as an active or member offline model,
