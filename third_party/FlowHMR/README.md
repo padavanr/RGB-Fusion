@@ -6,13 +6,15 @@
 <a href="https://huggingface.co/fafsaf1/flowhmr-0.46B"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model-blue" alt="Hugging Face Model"></a>
 </div>
 
+> Documentation adapted for RGB Fusion. The guides below refer to the upstream FlowHMR release. See the [Windows setup guide](../../docs/models/FLOWHMR.md) for this distribution.
+
 ## Release Plan
 
 We are releasing the full workflow, from data synthesis to training and evaluation, step by step.
 
-- [x] Inference code and checkpoints ([guide](docs/inference.md), [models](#model-zoo))
-- [x] Pretraining and GRPO post-training code ([guide](docs/training.md))
-- [x] Web demo ([guide](docs/web_demo.md))
+- [x] Inference code and checkpoints ([guide](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/inference.md), [models](#model-zoo))
+- [x] Pretraining and GRPO post-training code ([guide](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/training.md))
+- [x] Web demo ([guide](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/web_demo.md))
 - [x] Synthetic data generation code ([guide](data/rendering_data/README.md))
 - [x] Wild-4K evaluation clip list ([list](data/wild4k/README.md))
 - [ ] Hugging Face demo
@@ -28,11 +30,9 @@ We are releasing the full workflow, from data synthesis to training and evaluati
 
 ## Getting Started
 
-Follow the guide for each step, or paste the prompt into your coding agent.
-
 ### Installation
 
-[Installation guide](docs/install.md)
+[Installation guide](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/install.md)
 
 FlowHMR supports two setups:
 
@@ -45,47 +45,27 @@ FlowHMR supports two setups:
 
 Some assets require license acceptance or gated access: the SMPL-family body models, VGGT-Omega, and SAM 3D Body.
 
-V2M:
-
-```text
-Install FlowHMR from https://github.com/flowhmr/flowhmr following docs/install.md with the V2M setup.
-```
-
-Full pipeline:
-
-```text
-Install FlowHMR from https://github.com/flowhmr/flowhmr following docs/install.md with the full pipeline setup.
-```
-
 ### Web Demo
 
-[Web demo guide](docs/web_demo.md)
+[Web demo guide](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/web_demo.md)
 
 Upload a video in the browser and reconstruct its 3D motion; when several people are
 detected, pick the one to reconstruct. Requires the V2M setup.
 
-```text
-Launch the FlowHMR web demo following docs/web_demo.md.
-```
-
 ### Inference
 
-[Inference guide](docs/inference.md)
+[Inference guide](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/inference.md)
 
 Reconstruct motion from a video on the command line. The pipeline runs person detection
 (YOLOX), camera estimation (VGGT-Omega), body feature extraction (SAM 3D Body), and
 FlowHMR, and saves the motion as `.npz` (plus `.fbx` if FBX export is installed).
-
-```text
-Run FlowHMR on my video following docs/inference.md.
-```
 
 ### Data
 
 [Data guide](data/README.md)
 
 - **Training data** is not bundled. Bring your own in the
-  [documented format](docs/resources.md#training-inputs), or render synthetic videos
+  [documented format](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/resources.md#training-inputs), or render synthetic videos
   from SMPL-H motions with the Blender toolkit in [data/rendering_data](data/rendering_data/README.md).
 - **Wild-4K** is the 4182-clip in-the-wild evaluation set behind Tracking Success.
   We release the [clip list](data/wild4k/README.md) (clip IDs from Koala-36M-v1),
@@ -93,24 +73,16 @@ Run FlowHMR on my video following docs/inference.md.
 
 ### Training
 
-[Training guide](docs/training.md)
+[Training guide](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/training.md)
 
 Training has two stages: pretraining the base model, then GRPO post-training with a physics reward.
-Prepare training data first (see [Data](#data) and [Prepare data](docs/training.md#0-prepare-data)).
+Prepare training data first (see [Data](#data) and [Prepare data](https://github.com/flowhmr/flowhmr/blob/b23040f10732b59acaad37afbd9fe0fa823c54b3/docs/training.md#0-prepare-data)).
 
 **Pretraining** (V2M setup) trains the flow-matching base model, `flowhmr_base`.
-
-```text
-Train the FlowHMR base model following docs/training.md.
-```
 
 **GRPO post-training** (full pipeline setup) fine-tunes `flowhmr_base` with the PHC+
 simulator as the reward: each generated motion is scored by how well the PHC+ controller
 tracks it. This produces `flowhmr_latest`.
-
-```text
-Run FlowHMR GRPO post-training following docs/training.md.
-```
 
 ## Acknowledgements
 
