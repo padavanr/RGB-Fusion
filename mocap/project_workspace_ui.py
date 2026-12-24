@@ -327,6 +327,8 @@ class ModelWorkspace:
         root=self.workspace_root
         if root is None:return
         if self.project is not None:
+            if not self.project.resolve().is_relative_to(root.resolve()):
+                raise ValueError('The active take is outside its workspace. Reopen the project before saving.')
             state=manifest(self.project)
             state.setdefault('pipeline',{})['result']=self.active_result
             settings=self.workspace_settings()
@@ -373,7 +375,12 @@ class ModelWorkspace:
     def open_workspace(self,root):
         try:
             root=Path(root).resolve();state=workspace.read(root)
-            workspace.model_project(root,state['active_model'],state)
+            target=workspace.model_project(root,state['active_model'],state)
+            pending=workspace.take_open_error(target)
+            if pending:
+                self.status.setText(pending);return False
+            previous_root,previous_project=self.workspace_root,self.project
+            previous_view=(getattr(self,'_workspace_camera',None),getattr(self,'_workspace_pending_view',{}),self._workspace_video_reference)
             if self.workspace_root is not None and self.workspace_root!=root and not self.busy:
                 self.remember_workspace_model()
             if self.workspace_root != root:
@@ -382,6 +389,11 @@ class ModelWorkspace:
             self.workspace_root=root
             self._workspace_camera=None
             if not self.switch_workspace_model(state['active_model'],opening=True):
+                # If the load was refused before replacing the current take,
+                # never leave its project associated with another workspace.
+                if self.project==previous_project:
+                    self.workspace_root=previous_root
+                    self._workspace_camera,self._workspace_pending_view,self._workspace_video_reference=previous_view
                 return False
             self.restore_track_face(self.saved_track_face(state.get('view',{})))
             from .recent_projects import record
@@ -408,6 +420,8 @@ class ModelWorkspace:
                 data=manifest(root_for(target)) if (target/'project.json').is_file() else None
                 if data is None or max(abs(data['start']-trim[0]),abs(data['end']-trim[1]))>0.5/data['fps']+1e-6:
                     target=workspace.matching_timing_project(root,model,mode,trim)
+            pending=workspace.take_open_error(target)
+            if pending:raise ValueError(pending)
             self.stop_playback()
             self._workspace_pending_view=view
             self._workspace_loading=True

@@ -119,7 +119,9 @@ class CameraTools:
         self.edit_project=None
         self.edit_alignment=None
         self.edit_controls={}
-        self.canvas=CameraCanvas(self);stack.addWidget(w.motion_view);stack.addWidget(self.canvas)
+        from .review_split import SplitReview
+        self.review = SplitReview(w.motion_view)
+        self.canvas=CameraCanvas(self);stack.addWidget(self.review);stack.addWidget(self.canvas)
         self.scale=QDoubleSpinBox();self.scale.setRange(0,100);self.scale.setDecimals(3);self.scale.setValue(1)
         self.scale.setPrefix('Motion x ');self.scale.setSpecialValueText('Rotation only');self.scale.setMaximumWidth(150)
         self.scale.setToolTip(tr('Estimated camera movement: 1 uses the stored estimate, 0 fixes the camera center. Adjust the approximate distance scale. Camera gizmos only; video overlays and motion are unchanged.'))
@@ -433,4 +435,5 @@ class CameraTools:
                 painter.drawText(rect.adjusted(12,10,-12,-12),Qt.AlignTop|Qt.TextWordWrap,message)
         finally:painter.restore()
     def close(self):
+        self.review.set_enabled(False)
         self.loader.close();self.w.video_view.projected_overlay=None;self.data=None;self.w.motion_view.camera_records=[];self.canvas.shutdown();self.canvas.frame=None

@@ -57,6 +57,62 @@ def model_project(root,model,state=None,*,fps_mode=None):
     return path
 
 
+def incomplete_publication(project,state=None):
+    """Check recoverable interrupted model publication before changing the editor."""
+    project=Path(project)
+    if state is None:
+        path=project/'project.json'
+        if not path.is_file():return None
+        state=json.loads(path.read_text(encoding='utf-8'))
+    model=state.get('pipeline',{}).get('model')
+    if model not in ('prompthmr','mamma'):return None
+    relative=state.get('people_root')
+    if relative is not None and (not isinstance(relative,str) or not relative.strip()):
+        raise ValueError('Invalid person group')
+    # Use the same ancestry contract as the normal multi-person loader.
+    from .people_store import root_for as person_group
+    group=person_group(project,state)
+    if not (group/(model+'_pending.json')).exists():return None
+    if model=='prompthmr':
+        return 'PromptHMR publication is incomplete. Reconstruct again; previous projects were preserved.'
+    return 'MAMMA publication is incomplete. Reconstruct again to finish; previous projects were preserved.'
+
+
+def take_open_error(project,state=None):
+    """Validate fields required by the existing take loader, without opening it."""
+    import math
+    from .project_storage import source_video
+    from .motion_fps import saved_rate
+    project=Path(project)
+    try:
+        if state is None:
+            path=project/'project.json'
+            if not path.is_file():return None
+            state=json.loads(path.read_text(encoding='utf-8'))
+        pending=incomplete_publication(project,state)
+        if pending:return pending
+        for key in ('frames','width','height'):
+            if type(state[key]) is not int or state[key]<1:
+                raise ValueError('Invalid '+key)
+        fps=state.get('fps',30)
+        start,end=state['start'],state['end']
+        if any(type(x) not in (int,float) or not math.isfinite(x) for x in (fps,start,end)) or fps<=0 or end<=start:
+            raise ValueError('Invalid take timing')
+        if saved_mode(state)==ORIGINAL and saved_rate(state)<=0:
+            raise ValueError('Invalid original frame rate')
+        # The existing loader resolves these paths before using them. Missing
+        # old media remains recoverable through the prepared project clip.
+        source_video(project,state)
+        if state['pipeline']['model']=='mamma':
+            root=root_for(project,state)
+            if root is not None:
+                from .mamma_inputs import resolved_entries
+                resolved_entries(root,read(root).get('mamma_inputs',[]))
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as error:
+        return 'Invalid saved take: '+str(error)
+    return None
+
+
 def range_key(start,end,*,rate=None,frames=None,source_hash=None):
     import hashlib
     if rate is not None:

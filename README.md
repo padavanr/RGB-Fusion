@@ -2,9 +2,22 @@
 
 **Turn a video into character animation.** Choose a rig, capture the performance, review the motion on a floor grid and export an FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
-**[Download the Windows updater · 5.1.3](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.4) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
+**[Download the Windows updater · 5.1.5](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.5) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
 
-[Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-513) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
+[Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-515) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
+
+## What's new in 5.1.5
+
+**Open video → Choose character → Run RGB Fusion → Export FBX**
+
+- **Lens calibration** — In **More tools → Capture settings → Lens**, use the measured focal length and optical centre in pixels. **Auto** stays on by default.
+- **Unreal FBX** — Directly import compatible UE4 Mannequin, UE5 Manny and Quinn skeletons, including custom character meshes. Use Easy Mode to review or map non-standard skeletons.
+- **Split view** — Review the same take from the front and side with synchronized playback and independent view cameras. The viewport also reuses more render data.
+- **MAMMA** — Corrected frame selection for verified constant-rate recordings at 24, 25, 30, 50 and 60 fps. The cameras must still be synchronized.
+- **Project safety** — Check support height boundaries before applying a correction and reject invalid or incomplete saved takes before replacing the current workspace.
+- **Update prompt** — After installing 5.1.5, startup checks look for a signed update manifest in the background. Choose **Update now** or **Later**. No installer is downloaded or run without your choice.
+
+[Full release notes · English / Русский](docs/RELEASE_5_1_5.md) · [Update guide](docs/FUSION_UPDATES.md#for-users)
 
 ## What's new in 5.1.3
 
@@ -14,7 +27,7 @@ The standard workflow opens by default. **Support height** is available in **Mul
 
 Forearms and wrists use the same alignment as in 5.1.2. To [retarget a take](docs/FUSION_EN.md#retargeting-a-saved-character), select a character you already added. You can reuse the saved rig without importing the FBX again. Fusion preserves the bind pose and bone lengths.
 
-Already on 5.1.3? Choose **Help → Check for updates…**. [Full release notes](docs/RELEASE_5_1_3.md)
+[Full 5.1.3 notes](docs/RELEASE_5_1_3.md)
 
 **⚠️ Experimental · Hand grips** &nbsp; Watch how the fingers adapt to a sword and a rifle.
 
@@ -26,10 +39,12 @@ Already on 5.1.3? Choose **Help → Check for updates…**. [Full release notes]
 
 | Starting point | Steps for the current release |
 |---|---|
-| **5.1.3** | Choose **Help → Check for updates…**, save your work and restart after installation. |
-| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.3**. |
-| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.3**. You can reuse the extracted installation. |
+| **5.1.3** (package 5.1.4) | Choose **Help → Check for updates…**, save your work and reopen Fusion after installation. |
+| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.5**. |
+| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.5**. You can reuse the extracted installation. |
 | **5.1.0–5.1.2** | Open **Help → RGB Fusion updates → Check for updates…**. Save your work, install the patch and restart Fusion. Your models, projects and settings stay in place. |
+
+The two-button update prompt is available after installing 5.1.5. Earlier versions use their existing updater. In 5.1.5, **Later** postpones the offer for this package until a startup check after 24 hours. Save your work and leave the workspace empty before installing.
 
 Use **Windows x64**, a current NVIDIA driver and OpenGL 4.3. Allow **100 GB of free space** in addition to the ZIP. GitHub’s **Code → Download ZIP** contains only the source files.
 

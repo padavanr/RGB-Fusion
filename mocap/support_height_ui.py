@@ -25,8 +25,8 @@ def dialog(window):
     view=QDialog(window)
     view.setWindowTitle(L('Support height','Высота опоры'))
     form=QFormLayout(view)
-    note=QLabel(L('Sets an absolute world Y for existing foot contacts only. Set boundaries between holds to avoid an abrupt change. Airborne frames are not locked.',
-                 'Задаёт абсолютную высоту Y для существующих контактов. Ставьте границы между опорами, чтобы избежать скачка. Стопы в воздухе не фиксируются.'))
+    note=QLabel(L('Sets an absolute world Y for existing foot contacts only. Set boundaries between holds to avoid an abrupt change. Height does not add a contact. If a foot is marked locked in the air, review its timing track.',
+                 'Задаёт абсолютную высоту Y для существующих контактов. Ставьте границы между опорами, чтобы избежать скачка. Высота не добавляет контакт. Если стопа отмечена как зафиксированная в воздухе, проверьте её дорожку контактов.'))
     note.setWordWrap(True)
     form.addRow(note)
     foot=QComboBox()
@@ -46,6 +46,43 @@ def dialog(window):
     clear=QCheckBox(L('Clear override for this range','Снять ручную высоту на этом участке'))
     clear.toggled.connect(height.setDisabled)
     form.addRow(clear)
+    # Optional review only. Saving a height remains exactly the same.
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QFrame, QPushButton, QScrollArea
+    review_button = QPushButton(L('Check boundaries', 'Проверить границы'))
+    review_button.setAutoDefault(False)
+    form.addRow(review_button)
+    review_note = QLabel()
+    review_note.setWordWrap(True)
+    review_area = QScrollArea()
+    review_area.setWidgetResizable(True)
+    review_area.setFrameShape(QFrame.NoFrame)
+    review_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    review_area.setWidget(review_note)
+    available = view.screen().availableGeometry()
+    review_area.setMinimumWidth(min(510, max(230, available.width()-80)))
+    review_area.hide()
+    form.addRow(review_area)
+    def inspect():
+        from .support_height_preflight import review
+        text = review(window.project, base_result(window.active_result), info,
+                      tuple(foot.currentData()), first.value()-1, last.value(),
+                      None if clear.isChecked() else height.value(), L)
+        review_note.setText(text)
+        review_area.show()
+        # A long four-edge warning must not be clipped inside an already-open dialog.
+        form.activate()
+        view.adjustSize()
+        width = max(120, review_area.viewport().width()-review_area.verticalScrollBar().sizeHint().width())
+        needed = max(40, review_note.heightForWidth(width))
+        review_note.setMinimumHeight(needed)
+        review_area.setFixedHeight(min(needed+4, max(120,available.height()//3)))
+        form.activate()
+        view.adjustSize()
+        review_area.verticalScrollBar().setValue(0)
+    review_button.clicked.connect(inspect)
+    for changed in (foot.currentIndexChanged, first.valueChanged, last.valueChanged, height.valueChanged, clear.toggled):
+        changed.connect(lambda *_: review_area.hide())
     buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
     buttons.rejected.connect(view.reject)
     def accept():

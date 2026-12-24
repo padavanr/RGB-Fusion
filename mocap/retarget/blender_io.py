@@ -168,6 +168,9 @@ def import_character(filename, out, *, inspect_only=False, custom=None):
             if not has_skin(arm,bone.name,bpy.context.scene.objects):
                 raise ValueError('The prop must have skin weights on its root or descendant bones.')
             semantic['native_prop'] = prop
+    elif kind=='mixamo':
+        from .fbx_roles import direct_fbx_mapping
+        mapping=direct_fbx_mapping(parents, semantic)
     else:
         mapping=body_mapping(kind,parents,semantic,parents=parents)
     trajectory_root=body_trajectory_root(parents,mapping)

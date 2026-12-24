@@ -223,47 +223,373 @@ class ChannelTests(unittest.TestCase):
             self.assertIsNone(ui.ready)
             launch.assert_not_called()
 
-    def test_auto_install_preferences_manual_confirmation_and_cancellation(self):
+    def _installed(self):
+        """Real Qt menu/window and controller; only external HTTP + process launch fake."""
         from mocap import paths, resource_safety
-        w = QMainWindow()
-        self.addCleanup(w.deleteLater)
+
+        def patched(obj, name, value):
+            context = patch.object(obj, name, value)
+            context.start()
+            self.addCleanup(context.stop)
+
+        patched(paths, 'ROOT', self.app)
+        patched(paths, 'HOME', self.app)
+        (self.app / '.setup/offline-weights.json').touch()
+        (self.root / 'RGB Fusion.exe').touch()
+        resource_safety.update({'fusion_auto_check': True, 'fusion_auto_install': True,
+                                'operator_preference': 'preserve'})
+        previous = APP.quitOnLastWindowClosed()
+        APP.setQuitOnLastWindowClosed(False)
+        self.addCleanup(APP.setQuitOnLastWindowClosed, previous)
+
+        class Window(QMainWindow):
+            veto = False
+            closed = 0
+
+            def closeEvent(self, event):
+                self.closed += 1
+                event.ignore() if self.veto else event.accept()
+
+        w = Window()
         w.log, w.status = Mock(), Mock()
         w.busy = w.contact_saving = w.mamma_pending = False
+        w.character_process = None
+        w._preview_export = None
         menu = w.menuBar().addMenu('Help')
         w.check_system_action = menu.addAction('Check System')
-        with patch.object(paths, 'ROOT', self.app), patch.object(paths, 'HOME', self.app), \
-                patch.object(channel, 'Download') as downloader, patch.object(channel, 'launch') as launch:
-            (self.app/'.setup/offline-weights.json').touch()
-            (self.root/'RGB Fusion.exe').touch()
-            channel.attach(w)
-            ui = w.fusion_updates
-            self.assertIn(ui.action, menu.actions())
-            self.assertIn(ui.action, ui.menu.actions())
-            self.addCleanup(APP.aboutToQuit.disconnect, ui.quit)
-            self.assertTrue(ui.check.isChecked() and ui.install.isChecked())
-            ui.startup.timeout.emit()
-            downloader.return_value.start.assert_called_once()
-            ui.check.trigger()
-            downloader.return_value.cancel.assert_called_once()
-            ui.install.trigger()
-            settings = resource_safety.read_settings(resource_safety.path())
-            self.assertFalse(settings['fusion_auto_check'] or settings['fusion_auto_install'])
-            ui.completed(False, None)
-            w.status.setText.assert_not_called()
-            ui.completed(True, ('5.0.2', self.manifest, self.package))
-            w.busy = True
-            with patch.object(QMessageBox, 'question') as ask:
-                ui.clicked()
-                ask.assert_not_called()
-                w.busy = False
-                ask.return_value = QMessageBox.No
-                ui.clicked()
-                ui.quit()
-                launch.assert_not_called()
-                ask.return_value = QMessageBox.Yes
-                ui.clicked()
-                ui.quit()
-                launch.assert_called_once_with(self.app, self.manifest, self.package)
+        w.show()
+        APP.processEvents()
+        launch = Mock()
+        patched(channel, 'launch', launch)
+        net = patch('PySide6.QtNetwork.QNetworkAccessManager')
+        get = net.start().return_value.get
+        self.addCleanup(net.stop)
+        self.requests = []
+        def new_reply(request):
+            reply = Mock()
+            reply.url.return_value = request.url()
+            reply.readAll.return_value = b''
+            self.requests.append((request.url().toString(), reply))
+            return reply
+        get.side_effect = new_reply
+        channel.attach(w)
+        ui = w.fusion_updates
+        self.assertIn(ui.action, menu.actions())
+        self.assertIn(ui.action, ui.menu.actions())
+
+        def cleanup():
+            ui.quit()
+            APP.aboutToQuit.disconnect(ui.quit)
+            w.hide()
+            w.deleteLater()
+            APP.processEvents()
+        self.addCleanup(cleanup)
+        return w, ui, launch
+
+    def _finish(self, ui, body, error=QNetworkReply.NoError):
+        url, reply = self.requests[-1]
+        reply.readAll.return_value = body
+        reply.error.return_value = error
+        reply.attribute.return_value = 200
+        ui.download.finished(reply)
+        APP.processEvents()
+
+    def _start(self, ui):
+        ui.startup.stop()  # fire deterministically, no sleeps
+        ui.startup.timeout.emit()
+        self.assertTrue(self.requests[-1][0].endswith('/' + channel.MANIFEST))
+
+    def _offered(self, ui, raw=None):
+        self._start(ui)
+        self._finish(ui, self.manifest if raw is None else raw)
+        self.assertIsNotNone(ui.dialog)
+        return ui.dialog
+
+    def _update_button(self, ui):
+        from PySide6.QtWidgets import QPushButton
+        button = ui.dialog.findChild(QPushButton, 'updateNow')
+        self.assertIsNotNone(button)
+        return button
+
+    def test_auto_check_only_schedules_metadata_and_optout_is_persisted(self):
+        from mocap import resource_safety
+        w, ui, launch = self._installed()
+        self.assertTrue(ui.check.isChecked())
+        self.assertTrue(ui.startup.isActive() and ui.startup.isSingleShot())
+        self.assertEqual(ui.startup.interval(), 2500)
+        self.assertEqual(self.requests, [])
+        self._start(ui)
+        self.assertEqual(len(self.requests), 1)
+        old_download, old_reply = ui.download, self.requests[-1][1]
+        ui.check.trigger()  # opt-out even during an automatic request
+        self.assertFalse(resource_safety.read_settings(resource_safety.path())['fusion_auto_check'])
+        old_reply.abort.assert_called_once()
+        old_download.finished(old_reply)
+        APP.processEvents()
+        self.assertIsNone(ui.dialog)
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_automatic_no_newer_release_is_silent(self):
+        w, ui, launch = self._installed()
+        for version in ('5.0.1', '5.0.0'):
+            with self.subTest(version=version):
+                before = len(self.requests)
+                self._start(ui)
+                self._finish(ui, signed(self.key, self.package, version=version))
+                self.assertEqual(len(self.requests), before + 1)
+                self.assertIsNone(ui.dialog)
+        w.status.setText.assert_not_called()
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_auto_offline_timeout_and_invalid_metadata_leave_editor_open(self):
+        w, ui, launch = self._installed()
+        for kind in ('offline', 'timeout', 'invalid'):
+            with self.subTest(kind=kind):
+                before = len(self.requests)
+                self._start(ui)
+                if kind == 'timeout':
+                    ui.download.timeout.timeout.emit()
+                elif kind == 'offline':
+                    self._finish(ui, b'', QNetworkReply.HostNotFoundError)
+                else:
+                    self._finish(ui, b'not a manifest')
+                APP.processEvents()
+                self.assertIsNone(ui.dialog)
+                self.assertTrue(w.isVisible())
+                self.assertEqual(len(self.requests), before + 1)
+        w.status.setText.assert_not_called()
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_confirmed_prompt_has_both_locales_true_versions_and_cancel_controls(self):
+        from mocap import language, resource_safety
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLabel, QPushButton
+        w, ui, launch = self._installed()
+        for action, lang, labels in (('button', 'ru', ('Обновить сейчас', 'Отложить')),
+                                     ('escape', 'en', ('Update now', 'Remind me later')),
+                                     ('close', 'ru', ('Обновить сейчас', 'Отложить'))):
+            with self.subTest(action=action), patch.object(language, '_active_language', lang):
+                ui.action.trigger()  # manual bypasses any persisted deferral
+                self._finish(ui, self.manifest)
+                dialog = ui.dialog
+                self.assertIsNotNone(dialog)
+                later = dialog.findChild(QPushButton, 'updateLater')
+                self.assertIsNotNone(later)
+                self.assertEqual(self._update_button(ui).text().lower(), labels[0].lower())
+                self.assertTrue(later.text().strip())
+                if lang == 'ru':
+                    self.assertEqual(later.text(), labels[1])
+                else:
+                    self.assertIn('later', later.text().lower())
+                copy = ' '.join(x.text() for x in dialog.findChildren(QLabel))
+                self.assertIn('5.0.2', copy)
+                self.assertNotIn('(пример)', copy)
+                if action == 'button':
+                    later.click()
+                elif action == 'escape':
+                    QTest.keyClick(dialog, Qt.Key_Escape)
+                else:
+                    dialog.close()
+                APP.processEvents()
+                prefs = resource_safety.read_settings(resource_safety.path())
+                self.assertEqual(prefs['fusion_update_deferred']['version'], '5.0.2')
+                self.assertEqual(prefs['operator_preference'], 'preserve')
+        self.assertTrue(all(url.endswith('/' + channel.MANIFEST) for url, reply in self.requests))
+        self.assertEqual(w.closed, 0)
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_defer_is_per_release_expires_after_24_hours_and_manual_bypasses(self):
+        from mocap import resource_safety
+        with patch('time.time', return_value=2000000000) as now:
+            w, ui, launch = self._installed()
+            self._offered(ui).reject()
+            prefs = resource_safety.read_settings(resource_safety.path())
+            self.assertEqual(prefs['fusion_update_deferred'],
+                             {'version':'5.0.2', 'until':2000000000 + 86400})
+            now.return_value += 86399
+            self._start(ui)
+            self._finish(ui, self.manifest)
+            self.assertIsNone(ui.dialog)
+            now.return_value += 1
+            self.assertIsNotNone(self._offered(ui))
+            ui.dialog.reject()
+            ui.action.trigger()
+            self._finish(ui, self.manifest)
+            self.assertIsNotNone(ui.dialog)
+            ui.dialog.reject()
+            newer = signed(self.key, self.package, version='5.0.3')
+            self.assertIsNotNone(self._offered(ui, newer))
+            ui.dialog.reject()
+            self.assertTrue(all(x[0].endswith('/'+channel.MANIFEST) for x in self.requests))
+            ui.quit()
+            launch.assert_not_called()
+
+    def test_repeated_offer_accept_and_quit_only_launch_once(self):
+        w, ui, launch = self._installed()
+        dialog = self._offered(ui)
+        self.assertEqual(len(self.requests), 1)
+        ui.automatic()
+        self.assertIs(ui.dialog, dialog)
+        self.assertEqual(len(self.requests), 1)
+        yes = self._update_button(ui)
+        yes.click()
+        yes.click()
+        APP.processEvents()
+        self.assertEqual([x[0] for x in self.requests],
+                         [channel.RELEASES+'latest/download/'+channel.MANIFEST,
+                          channel.RELEASES+'download/v5.0.2/'+channel.EXECUTABLE])
+        launch.assert_not_called()
+        self.assertEqual(w.closed, 0)
+        self._finish(ui, self.package)
+        self.assertEqual(w.closed, 1)
+        launch.assert_not_called()
+        ui.quit()
+        launch.assert_called_once_with(self.app, self.manifest, self.package)
+        ui.quit()
+        self.assertEqual(launch.call_count, 1)
+
+    def test_package_failure_keeps_window_open_and_never_arms_exit_install(self):
+        w, ui, launch = self._installed()
+        self._offered(ui)
+        self._update_button(ui).click()
+        self._finish(ui, self.package[:-1])
+        self.assertEqual(w.closed, 0)
+        self.assertTrue(w.isVisible())
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_close_veto_must_not_authorize_later_normal_exit(self):
+        w, ui, launch = self._installed()
+        w.veto = True
+        self._offered(ui)
+        self._update_button(ui).click()
+        self._finish(ui, self.package)
+        self.assertEqual(w.closed, 1)
+        self.assertTrue(w.isVisible())
+        w.veto = False
+        w.close()
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_busy_before_package_completion_does_not_close_or_install(self):
+        w, ui, launch = self._installed()
+        self._offered(ui)
+        self._update_button(ui).click()
+        w.busy = True
+        self._finish(ui, self.package)
+        self.assertEqual(w.closed, 0)
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_quit_while_network_pending_ignores_late_completion(self):
+        w, ui, launch = self._installed()
+        self._start(ui)
+        download, reply = ui.download, self.requests[-1][1]
+        ui.quit()
+        reply.abort.assert_called_once()
+        download.finished(reply)
+        APP.processEvents()
+        self.assertEqual(len(self.requests), 1)
+        self.assertIsNone(ui.dialog)
+        launch.assert_not_called()
+
+    def test_normal_window_close_cancels_pending_metadata_or_package_before_app_quit(self):
+        for stage in ('metadata', 'approved_package'):
+            with self.subTest(stage=stage):
+                w, ui, launch = self._installed()
+                try:
+                    if stage == 'metadata':
+                        self._start(ui)
+                        payload = self.manifest
+                    else:
+                        self._offered(ui)
+                        self._update_button(ui).click()
+                        payload = ('5.0.2', self.manifest, self.package)
+                    download, reply = ui.download, self.requests[-1][1]
+                    self.assertIsNotNone(download)
+                    self.assertTrue(w.close())  # quitOnLastWindowClosed=False
+                    self.assertFalse(ui.closed, 'Window close, not QApplication quit, is under test')
+                    reply.abort.assert_called_once()
+                    download.finished(reply)
+                    download.done(True, payload)  # independently queued late callback
+                    APP.processEvents()
+                    self.assertIsNone(ui.dialog)
+                    self.assertIsNone(ui.download)
+                    self.assertIsNone(ui.approved)
+                    self.assertFalse(ui.explicit_exit)
+                    ui.quit()
+                    launch.assert_not_called()
+                finally:
+                    ui.quit()
+                    w.hide()
+
+    def test_reopening_window_after_approved_close_revokes_pending_exit_install(self):
+        w, ui, launch = self._installed()
+        self._offered(ui)
+        self._update_button(ui).click()
+        self._finish(ui, self.package)
+        self.assertTrue(ui.explicit_exit)
+        self.assertFalse(ui.closed)
+        self.assertFalse(w.isVisible())
+        w.show()
+        APP.processEvents()
+        self.assertFalse(ui.explicit_exit, 'A resumed session cannot silently install')
+        self.assertIsNone(ui.approved)
+        w.close()
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_deferral_survives_next_window_with_legacy_auto_install_enabled(self):
+        w1, ui1, launch1 = self._installed()
+        self._offered(ui1).reject()
+        ui1.quit()
+        w1.close()
+        launch1.assert_not_called()
+        w2, ui2, launch2 = self._installed()
+        self._start(ui2)
+        self._finish(ui2, self.manifest)
+        self.assertIsNone(ui2.dialog)
+        self.assertEqual(len([r for r in self.requests if r[0].endswith(channel.EXECUTABLE)]), 0)
+        ui2.quit()
+        launch2.assert_not_called()
+
+    def test_explicit_click_cannot_start_download_after_opening_project(self):
+        w, ui, launch = self._installed()
+        self._offered(ui)
+        w.project = self.root / 'user-project'
+        w.contact_tracks = {'initial': {'unsaved': True}}
+        with patch.object(QMessageBox, 'warning'), patch.object(QMessageBox, 'information'):
+            self._update_button(ui).click()
+            APP.processEvents()
+        self.assertEqual(len(self.requests), 1)
+        self.assertTrue(w.isVisible())
+        self.assertEqual(w.closed, 0)
+        ui.quit()
+        launch.assert_not_called()
+
+    def test_two_controllers_cannot_download_the_same_install_concurrently(self):
+        w1, ui1, launch1 = self._installed()
+        self._offered(ui1)
+        self._update_button(ui1).click()
+        self.assertEqual(sum(r[0].endswith(channel.EXECUTABLE) for r in self.requests), 1)
+        w2, ui2, launch2 = self._installed()
+        self._start(ui2)
+        self._finish(ui2, self.manifest)
+        if ui2.dialog is not None:
+            with patch.object(QMessageBox, 'warning'), patch.object(QMessageBox, 'information'):
+                self._update_button(ui2).click()
+                APP.processEvents()
+        self.assertFalse(any(url.endswith(channel.EXECUTABLE) for url, reply in self.requests),
+                         'Second controller began a second package download')
+        ui2.quit()
+        ui1.quit()
+        launch1.assert_not_called()
+        launch2.assert_not_called()
 
     def test_verified_exe_waits_for_exit_and_cumulative_transition_rejects_old_exe(self):
         self.root = self.root / 'Папка пользователя — Fusion'

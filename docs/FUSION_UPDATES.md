@@ -2,10 +2,10 @@
 
 ## For users
 
-**Already running 5.1.3?** Choose **Help → Check for updates…**.
+**Already running 5.1.5 or updating from 5.1.3?** Choose **Help → Check for updates…**.
 The same command is available in **Help → RGB Fusion updates** alongside
 the installed version and automatic update preferences. In **5.1.0–5.1.2**,
-open **Help → RGB Fusion updates → Check for updates…** to get 5.1.3.
+open **Help → RGB Fusion updates → Check for updates…** to get 5.1.5.
 
 **Looking for saved layers or props after updating?** In 5.1.3,
 **Help → Experimental → 5.1 post-processing** starts off. Enable it to
@@ -16,8 +16,8 @@ again. [Which tools are affected?](FUSION_EN.md#experimental-post-processing)
 ### Updating the original 5.0.0 archive
 
 The original Windows archive needs a one-time update. Close RGB Fusion, download
-[RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe),
-check its SHA-256 against the [5.1.3 release](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.4)
+[RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe),
+check its SHA-256 against the [5.1.5 release](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.5)
 and run it. Choose the extracted
 folder containing `RGB Fusion.exe` and `App`. Keep the original ZIP. No second
 download of the full archive is required. The initial EXE is a bootstrap and
@@ -31,34 +31,38 @@ installed, the window reports zero changes.
 
 The full ZIP button is a separate first-install option. It downloads the
 original v5.0.0 offline base. Extract it to a new folder, return to the
-update window, and select the extracted folder to finish installing 5.1.3.
+update window, and select the extracted folder to finish installing 5.1.5.
 Do not extract the base archive over a working copy.
 
 ### Automatic updates
 
-After that, **Help → RGB Fusion updates** shows the installed version.
-Two independent options are enabled by default in the patched offline archive.
+In the new Windows offline client, **Help → RGB Fusion updates** lets you
+toggle **Check for updates at startup** (on by default). With checks enabled, Fusion asks GitHub for a
+small signed version manifest about 2.5 seconds after startup. Checking
+does not download an installer or send any project or recording data.
+No newer update or no connection? Keep working; no popup appears.
 
-* **Check and download at startup** starts a background check 2.5 seconds after
-  launch. It contacts GitHub for a small manifest and, when available, a
-  newer app patch. It sends no project, hardware, recording or model data.
-  Turn it off to avoid automatic network requests.
-* **Install on exit** applies a verified patch after the application process
-  exits normally. It takes effect on the next launch. Turn it off to leave
-  installation to the manual command.
+When a newer package is available, Fusion offers two choices:
 
-Use **Help → Check for updates…** to check manually. The same menu lets you cancel a
-download or choose **Install and exit** once the patch is ready. Save your work
-first. Closing immediately requires confirmation and is unavailable while
-processing. A background update never closes your working session.
-If you decline immediate closing, the **Install on exit** choice still applies.
+* **Update now** downloads and verifies the selected package. Save your
+  edits and finish any processing first. Installation requires a blank workspace
+  and a normal exit. If a project is open, save it, choose **File → New
+  Project**, then check again from **Help**. Reopen Fusion after installation.
+* **Later**, **Esc** or closing the offer does not download the
+  package or install it on exit. The same package can be offered again on
+  a startup check after 24 hours. A newer package has its own reminder.
+  Use **Help → Check for updates…** at any time to check manually.
 
-Without a connection, continue using the installed version. A failed automatic
-check has no modal error. Incomplete downloads are discarded. Updates affect
-only the selected application modules. Models, runtimes, projects, caches,
-character libraries and configuration files stay in place. Preferences live
-in `App/config/local.json` under `fusion_auto_check` and `fusion_auto_install`.
-The separate `fusion_experimental_postprocessing` preference has no effect on updates.
+Release notes are on the official GitHub page for that package. An update
+changes selected application modules only. Your projects, models, runtimes,
+character library, caches and configuration stay in place.
+The experimental post-processing preference does not affect updates.
+
+**Upgrading from an older client:** the first upgrade uses the updater
+already on your PC. Older versions can download updates at startup and
+install them on exit. The new two-button prompt takes effect *after* a
+build containing it is installed; the old **Install on exit** preference
+does not authorize installation in the new flow.
 
 ### Windows source checkouts
 
@@ -67,7 +71,7 @@ you request a check. It reports the version in the status bar and log.
 Source checkouts use Git for updates. Fusion does not download the patch
 executable or install it in a source checkout.
 
-The earlier 5.1.3 updater may show **5.1.4** in the installation prompt. This is the numeric update identifier for the revised 5.1.3 build. After the update, the desktop and installer continue to display **5.1.3**.
+The earlier 5.1.3 updater may show **5.1.4** in the installation prompt. This is the numeric update identifier for the revised 5.1.3 build. For that historical micro-update only, the desktop and installer continued to display **5.1.3**. Version 5.1.5 uses the same number in the desktop, installer and manifest.
 
 ## Building a release on Windows
 
@@ -103,7 +107,7 @@ part digests in installer/parts.sha256 together. The public ZIP and part hashes
 refer to the original base. The signed update contains the changed code. The
 full ZIP download is never invoked by --check, --apply or --after-exit.
 
-For subsequent releases, choose a numeric update ID above 5.1.4. Set `__build__` to the new application version for an ordinary release. Update `VERSION` in
+For subsequent releases, choose a numeric update ID above 5.1.5. Set `__build__` to the new application version for an ordinary release. Update `VERSION` in
 [`mocap/fusion_updates.py`](../mocap/fusion_updates.py) and `__version__` in
 [`mocap/__init__.py`](../mocap/__init__.py) together. The builder includes both.
 Align the project metadata and source manifest, keep the same public key
@@ -246,7 +250,7 @@ instances closed, use `RGB.Fusion.Update.exe --check <folder>`, then
 `--apply <folder>` and repeat both. Verify the resulting module hashes, GUI
 startup, offline operation, an interrupted transaction and modified-file refusal.
 
-The client retains the verified download in memory until a normal exit. It
+After you approve the update, the client retains the verified download in memory until the requested normal exit. It
 then creates a private staging folder under `App/.setup/fusion-update-*` and
 rechecks the signature and EXE bytes while denying file replacement during
 launch. The updater waits for the GUI process and takes the bootstrap and

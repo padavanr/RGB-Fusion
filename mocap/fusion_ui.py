@@ -129,13 +129,15 @@ def launch(w, *, quick=False):
     if people and not w.checked_people():
         QMessageBox.information(w, 'RGB Fusion', L('Check at least one actor.', 'Отметьте хотя бы одного актёра.'))
         return
+    from .fusion_lens_ui import saved_lens, controls as lens_controls
+    lens = saved_lens(w.project, w.video_path)
     if quick:
         interval = w.flow_sampling.currentData()
         camera = 'static' if interval == -1 else 'moving'
         # An open take already has a camera. Probe only new clips in automatic mode.
         if interval == 0 and w.project is None and not w.workspace_root and not people:
             camera = 'auto'
-        return _queue(w, first, end, 'default', camera, [100]*4, {'mode': 'auto'})
+        return _queue(w, first, end, 'default', camera, [100]*4, {'mode': 'auto'}, **({'lens': lens} if lens is not None else {}))
     dialog=QDialog(w)
     dialog.setWindowTitle(L('RGB Fusion · Travel and foot contact','RGB Fusion · Перемещение и опора стоп'))
     form=QFormLayout(dialog)
@@ -165,6 +167,7 @@ def launch(w, *, quick=False):
     if w.model_choice.currentData()=='exmr' and not w.exmr_camera.currentData():camera.setCurrentIndex(1)
     if w.model_choice.currentData()=='flowhmr' and w.flow_sampling.currentData()!=-1:camera.setCurrentIndex(1)
     form.addRow(L('Camera','Камера'),camera)
+    get_lens = lens_controls(form, w.video_path, lens)
     capture = QCheckBox(L('Capture facial expressions', 'Захват мимики'))
     capture.setObjectName('fusionCaptureFace')
     capture.setChecked(w.track_face.isChecked())
@@ -206,10 +209,11 @@ def launch(w, *, quick=False):
     dialog.deleteLater()
     if not accepted or depth is None:return
     _queue(w, first, end, fps.currentData(), camera.currentData(),
-           [s.value() if advanced.isChecked() else 100 for s in levels], depth, capture_face=capture_face)
+           [s.value() if advanced.isChecked() else 100 for s in levels], depth, capture_face=capture_face,
+           **({'lens': get_lens()} if get_lens() is not None else {}))
 
 
-def _queue(w, first, end, fps_mode, camera_mode, levels, depth, *, capture_face=None):
+def _queue(w, first, end, fps_mode, camera_mode, levels, depth, *, capture_face=None, lens=None):
     rate = getattr(w, '_rife_source_fps', 0)
     folder=PROJECTS/('Fusion_'+datetime.now().strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:6])
     rife=fps_mode=='default' and w.rife_interpolation.isChecked() and 0<rate<30
@@ -228,6 +232,8 @@ def _queue(w, first, end, fps_mode, camera_mode, levels, depth, *, capture_face=
         if 'fingerprint' in w.people_state:
             selection['fingerprint'] = w.people_state['fingerprint']
         extra.append(json.dumps(selection, separators=(',', ':')))
+    if lens is not None:
+        extra.extend(('--lens-json', json.dumps(lens, allow_nan=False, separators=(',', ':'))))
     if capture_face is None:
         capture_face = hasattr(w, 'track_face') and w.track_face.isChecked()
     # The new body project has no saved face options. Keep the requested settings

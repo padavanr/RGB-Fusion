@@ -1380,6 +1380,7 @@ changing them. With both off, the result is the same as Body Contact alone.
 | **Overlays / Bone Overlay** | Show video observations / source export bones. Bone Overlay is drawn above source meshes and imported characters. Display only. |
 | **Pixelate / Hide video** | Display only. Pixelate uses adjustable blocks in the Movie Clip, Camera Preview and source thumbnails. Hide video shows a notice and removes the thumbnails. The display choice is remembered locally. |
 | **View direction / Frame All** | Choose a camera direction / fit visible people in the 3D view. Left drag orbits, middle/right drag pans, wheel zooms. |
+| **Split view** | Add a second perspective camera to the same motion and timeline. Select Front in the main pane for an initial Right-side comparison. Orbit, pan and zoom each camera independently; the axis widget selects direction in that pane. Only the main pane is editable and included in Export Preview. Switch to Camera Preview to temporarily hide the 3D panes. |
 | **Floor Grid / Correction Floor** | Show the gray zero-height reference grid / orange correction floor preview. Neither applies correction. |
 | **Motion Path / Follow Actor** | Show the person's path / move the viewing camera with the person. |
 | **Lock** | Show active hand and foot contacts as horizontal discs in timeline colors. Hand discs are at palm height. [Body Contact](#body-contact) uses red points and discs on the correction floor. This control only changes the display. |
@@ -1576,6 +1577,10 @@ the actual 3D viewport on the right. The exported video uses unobscured source
 frames even when **Pixelate** or **Hide video** is on. Arrange the viewport before exporting:
 the current angle, framing, Follow Actor setting, visible people/characters and
 viewport overlays are retained. No new AI inference or correction is run.
+
+With **Split view** enabled, the MP4 contains the main 3D pane only, at its
+current size. Turn Split view off before export to use the full-width 3D view.
+This display mode does not change FBX or BVH animation.
 
 The output uses the timeline frame rate and source audio when available.
 Both panels keep their aspect ratios; the current viewport capture and decoded

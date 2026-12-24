@@ -111,6 +111,9 @@ class InputInspector(QThread):
                             im=cv2.cvtColor(im,cv2.COLOR_BGR2RGB)
                             image=QImage(im.data,im.shape[1],im.shape[0],im.strides[0],QImage.Format_RGB888).copy()
                             metadata=probe(path,include_seek_offset=True,timeout=8.)
+                            from .mamma_sampling import KEY, verify_cfr
+                            if verified:=verify_cfr(path,metadata):
+                                metadata[KEY]=verified
                             result.append((dict(id=path.stem,path=str(path),metadata=metadata),image))
                         finally:cap.release()
                     if not self.obsolete(kind,token):common_media([e for e,image in result])
@@ -345,7 +348,11 @@ class MammaWorkspace:
         self._mamma_resume=self.timer.isActive();self.stop_playback();self.mamma_active_camera=index
         self.mamma_thumbnail_buttons[index].setChecked(True)
         self._mamma_switching=True;self.video_readable=False
-        opened=self.video_view.open(path,timeline_fps=self.info['fps'],timeline_start=first,reuse=True)
+        # Saved take uses its own immutable prepared video (or its existing
+        # legacy fallback). Only newly inspected unprocessed cameras opt in.
+        from .mamma_sampling import KEY
+        sampler=entry['metadata'].get(KEY) if self.project is None and not self.selected_interpolation() else None
+        opened=self.video_view.open(path,timeline_fps=self.info['fps'],timeline_start=first,reuse=True,mamma_cfr=sampler)
         self.filename.setText(localized(f"{len(self.mamma_inputs)} camera videos · {entry['id']} · common range {self.info['duration']:.2f} s", f"Камер {len(self.mamma_inputs)} · {entry['id']} · Общий фрагмент {self.info['duration']:.2f} с"))
         if not opened:self.mamma_video_ready(dict(fps=self.video_view.native_fps))
         self.update_readiness()

@@ -12,7 +12,7 @@ Start here for ordinary capture and character transfer. The standard settings in
 
 ### Experimental post-processing
 
-In 5.1.3, **Help → Experimental → 5.1 post-processing** starts **off**. Select **What changes?** in the same menu for a summary. Wait for any processing or export to finish before changing the setting. Fusion remembers the choice for this installation across projects and restarts.
+In 5.1.5, **Help → Experimental → 5.1 post-processing** starts **off**. Select **What changes?** in the same menu for a summary. Wait for any processing or export to finish before changing the setting. Fusion remembers the choice for this installation across projects and restarts.
 
 | With the checkbox on | With the checkbox off |
 |---|---|
@@ -28,17 +28,19 @@ In **Multi Level**, enable foot correction and click **Apply Correction** to cre
 
 This adjusts existing RGB Fusion or FlowHMR foot contacts in both modes. Frames in the air stay free. Place range boundaries between contacts to avoid a sudden change. Use **Clear override for this range** in the same dialog to remove a height. **Reset Locks** resets contact timing and keeps height overrides.
 
+For the FlowHMR **Initial** result in **Multi Level**, click **Check boundaries** before accepting the height. It reads the last applied correction; if the result is out of date, apply the correction first and check again. It reports newly introduced large steps in the target World Y where a foot is marked locked on both sides of the boundary. This is not a prediction of pelvis or foot motion or proof of a real contact with the floor. A boundary without exact archived samples is not checked. Clearing restores automatic goals, but the original values may not be available separately to predict a step. The check saves nothing and does not change the animation.
+
 <a id="install"></a>
 
 ## First launch
 
 Use **RGB Fusion.zip** for the ready-to-run Windows build. You need Windows x64, an NVIDIA GPU with a current driver and OpenGL 4.3 support. The extracted folder occupies about **80 GB**. We recommend **100 GB of free space** in addition to the ZIP. Allow extra space for large projects.
 
-Already on **5.1.3**? Choose **Help → Check for updates…**. Save your work and install the update when prompted.
+Already on **5.1.3** (package 5.1.4) or **5.1.5**? Choose **Help → Check for updates…**. Save your work and install the update when prompted.
 
 Already running **5.1.0–5.1.2**? Choose **Help → RGB Fusion updates → Check for updates…**. Save your project, install the update and restart Fusion.
 
-[Download RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe) for 5.1.3. Check the SHA-256 in the [release notes](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.4). If Fusion is already extracted, skip to [updating your copy](#updating-an-extracted-500-installation).
+[Download RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe) for 5.1.5. Check the SHA-256 in the [release notes](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.5). If Fusion is already extracted, skip to [updating your copy](#updating-an-extracted-500-installation).
 
 For a first installation, use the ZIP option in the same window and choose **Save ZIP**. It assembles the original 68.36 GB offline archive and verifies it. To resume, choose the same path. If you have the ZIP, use it.
 
@@ -46,7 +48,7 @@ For a first installation, use the ZIP option in the same window and choose **Sav
 
 1. Extract the **entire archive** to a short, writable path on a local NTFS drive, such as `D:\Tools`. Use a new folder if you already have another version.
 2. Open `RGB Fusion` and read `Start here.txt`. Leave the `App` folder beside `RGB Fusion.exe`.
-3. Return to the update window, select the extracted folder and install 5.1.3.
+3. Return to the update window, select the extracted folder and install 5.1.5.
 4. Double-click `RGB Fusion.exe`. On first launch, Fusion checks the included model files and updates local paths for this folder. Let the check finish. All files for the included workflows are already in the archive.
 
 RGB Fusion starts in English. To use Russian, choose **Language → Русский** and restart the app. Your choice is saved in this copy of RGB Fusion.
@@ -57,14 +59,11 @@ The [release notes](PUBLIC_BETA.md#components-and-use) describe the included com
 
 ### Updating an extracted 5.0.0 installation
 
-Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.4/RGB.Fusion.Update.exe) and drop the folder that contains `RGB Fusion.exe` and `App` into the window. Check the counts and select **Install 5.1.3**. The first update is manual. It needs no additional download. Backups go to `App\.setup`. If interrupted, rerun the same patch. If a file differs from a known version, preserve your edits and check the folder.
+Close Fusion, run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe) and drop the folder that contains `RGB Fusion.exe` and `App` into the window. Check the counts and select **Install 5.1.5**. The first update is manual. It needs no additional download. Backups go to `App\.setup`. If interrupted, rerun the same patch. If a file differs from a known version, preserve your edits and check the folder.
 
-After installation, **Help → RGB Fusion updates** shows the installed version. The patched Windows build enables two independent options by default.
+After installing 5.1.5, **Help → RGB Fusion updates → Check for updates at startup** (on by default) checks a signed manifest in the background. When a newer package is available, choose **Update now** or **Later**. Later, Esc and closing the offer postpone this package until a startup check after 24 hours. Fusion does not download the patch until you choose Update now.
 
-- **Check and download at startup** checks GitHub Releases in the background and downloads a small patch when a newer version is available. Fusion verifies the manifest signature, patch size and SHA-256. Projects and recordings stay on your computer. You can work offline as usual. Clear this option to prevent automatic network requests.
-- **Install on exit** applies the verified patch after you close Fusion normally. The new version takes effect on the next launch. A background update never closes your session.
-
-In 5.1.3, use **Help → Check for updates…** for a manual check. You can cancel a download from the same menu. Once the patch is ready, let processing finish, save your work, choose **Install … and exit…** and confirm. To postpone installation beyond this session, clear **Install on exit**.
+Manual checking is always available via **Help → Check for updates…**. Finish processing, save your project and use **File → New Project** before installation if a project is open. Reopen Fusion afterward. Older clients use their existing updater until 5.1.5 has been installed.
 
 When running from a Windows source checkout, the manual command only checks the published version. Update the source using Git. [Update and recovery guide](FUSION_UPDATES.md#for-users)
 
@@ -87,6 +86,18 @@ Keep both shoes and the floor in view. For a constant-rate clip such as 60 fps, 
 **Auto** estimates travel from the motion and foot contacts. For a fixed camera without zoom, try **Precision**. In **More tools → Capture settings** choose **Static** and **Precision**, enter the performer's height and mark both ends of a measured line on the floor. Keep the line on the same plane as the feet. This can improve scale. Single-camera depth still has [measurable errors](TESTS.md#single-camera-travel).
 
 Turn off **Follow Actor** and enable **Motion Path** to inspect travel against the grid. These controls affect only the preview. Check heel lift, toe contact and pivots, especially where one leg hides the other.
+
+### Lens calibration
+
+Open **More tools → Capture settings → Lens** and enable **Use measured lens parameters**. Enter the focal length and optical centre X/Y in pixels of the oriented source image (not millimetres or viewport pixels). Keep **Auto** for an unknown lens or changing zoom. These values do not override moving-camera tracking.
+
+### Review motion from two views
+
+In the **3D Viewport** header, select **Front** in the view-direction list, then enable **Split view**. The second pane opens from **Right**; if the main view is already **Right** or **Left**, the new pane starts from **Front**. The main view keeps its selected direction. Both are perspective cameras, not orthographic projections.
+
+Use the axis widget to select another viewing direction in either pane. Drag with the left mouse button to orbit, middle/right button to pan, and scroll to zoom independently. Double-click a pane to fit the motion in that view. The header view-direction list and **Frame All** act on the main pane. Both views share the same playback, frame, selected motion and overlay settings. Use the second pane for inspection; editing takes place in the main view and the existing editors. Selecting **Camera Preview** temporarily hides both 3D views; return to a 3D viewing direction to continue split review.
+
+No new capture or correction runs when you turn this on, and animation/FBX data is unchanged. **Export Preview** (MP4) still records the source video next to the main 3D pane at its actual size; turn **Split view** off before exporting if you want the usual full-width 3D preview. The second pane is not included in that MP4.
 
 ## Jumps and hands
 
@@ -136,6 +147,8 @@ When retargeting the original Fusion capture to a mannequin or mapped FBX, Fusio
 For a new take, **Pulse** checks for wrist and body jitter. Fusion checks foot support and adds a **Pulse Auto** layer only if it measures an improvement. Existing layer stacks are preserved.
 
 ### Custom FBX
+
+**Choose character** supports direct FBX import of compatible UE4 Mannequin and UE5 Manny/Quinn skeletons as well as Mixamo. For unusual rigs or ambiguous bone names, use Easy Mode below and check the mapping.
 
 Open **Mannequins → Easy Mode** for a skinned FBX with one armature. Automatic mapping recognizes common UE, Mixamo, Character Creator / iClone and Unity / Godot / VRM Humanoid bone names. These profiles match bones in the character you provide.
 
@@ -205,7 +218,7 @@ Select a character to export a single performance. **Export all characters** sav
 
 ### Synchronized cameras
 
-Multi-camera capture uses MAMMA. The bundled native modules support GPUs with **NVIDIA compute capability 12.0**. On a different GPU architecture, you can still process single-camera video. See [Startup checks](#startup-checks) to check MAMMA readiness.
+Multi-camera capture uses MAMMA. Synchronized cameras with verified constant rates of 24, 25, 30, 50 and 60 fps use corrected frame selection. This does not synchronize recordings automatically. The bundled native modules support GPUs with **NVIDIA compute capability 12.0**. On a different GPU architecture, you can still process single-camera video. See [Startup checks](#startup-checks) to check MAMMA readiness.
 
 Use at least two fixed cameras recording the same action at the same time. Keep one video per camera. An edit that cuts from one angle to another cannot provide simultaneous views.
 

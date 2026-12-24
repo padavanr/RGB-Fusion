@@ -3,7 +3,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QLineEdit,QTreeWidget,QTreeWidgetItem,
     QDialogButtonBox,QCheckBox)
-from .retarget.easy import ROLES,NAMES,FINGERS,PROP_ROLES,suggest,validate
+from .retarget.easy import ROLES,NAMES,FINGERS,PROP_ROLES,validate
+from .retarget.fbx_roles import suggest_fbx
 from .fusion_experimental import enabled
 from .language import localized as L
 
@@ -126,7 +127,7 @@ class EasyDialog(QDialog):
         self.tree.expandAll()
 
     def reset(self):
-        self.chosen = suggest(self.parents,self.profile.currentData())
+        self.chosen = suggest_fbx(self.parents,self.profile.currentData())
         self.refresh()
         self.table.selectRow(next((i for i,r in enumerate(NAMES) if r not in self.chosen),0))
 

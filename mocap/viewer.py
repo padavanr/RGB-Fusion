@@ -164,11 +164,11 @@ class VideoView(QWidget):
         self._end_pan()
         super().hideEvent(event)
 
-    def open(self, path: Path, source_size=None, timeline_fps=None, timeline_start=0, *, reuse=False):
+    def open(self, path: Path, source_size=None, timeline_fps=None, timeline_start=0, *, reuse=False, mamma_cfr=None):
         try:
             stamp=Path(path).stat()
             key=(str(Path(path).resolve()),stamp.st_size,stamp.st_mtime_ns,
-                 tuple(source_size) if source_size is not None else None,timeline_fps,timeline_start)
+                 tuple(source_size) if source_size is not None else None,timeline_fps,timeline_start,mamma_cfr)
         except OSError:key=None
         if reuse and key is not None and key==self._source_key and self.decoder is not None and self.native_fps and self.frame is not None:
             return False
@@ -177,6 +177,7 @@ class VideoView(QWidget):
         self.logical_size = source_size
         self.timeline_fps = timeline_fps
         self.timeline_start = timeline_start
+        self.mamma_cfr = mamma_cfr
         self.native_fps = None
         self.native_timing = None
         self._opening = True
@@ -264,7 +265,12 @@ class VideoView(QWidget):
             return
         self.timeline_requested_index = index
         if self.timeline_fps and self.native_fps:
-            index = max(0,frame_at_time(self.native_timing,(index + self.timeline_start) / self.timeline_fps))
+            seconds = (index + self.timeline_start) / self.timeline_fps
+            if getattr(self,'mamma_cfr',None):
+                from .mamma_sampling import nearest_index,ticks
+                index = nearest_index(self.mamma_cfr,ticks(seconds),self.native_timing['frames'])
+            else:
+                index = max(0,frame_at_time(self.native_timing,seconds))
             if self.decoder.length:index=min(index,self.decoder.length-1)
         self.requested_index = index
         if self.external_mode:return

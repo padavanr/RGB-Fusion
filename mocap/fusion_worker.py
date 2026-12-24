@@ -9,7 +9,7 @@ def event(kind, **values):
     print('@@MOCAP@@'+json.dumps(dict(type=kind,**values)),flush=True)
 
 
-def run(video,folder,first,end,mode,camera,rife,levels=None,depth=None,people=None):
+def run(video,folder,first,end,mode,camera,rife,levels=None,depth=None,people=None,lens=None):
     from mocap.cli_workflows import run_jobs,environment,missing_models
     from mocap.workflow_jobs import video_jobs
     from mocap.motion_tools import MOTION_TOOLS
@@ -23,6 +23,11 @@ def run(video,folder,first,end,mode,camera,rife,levels=None,depth=None,people=No
     depth=validate_depth({"mode":"auto"} if depth is None else depth,fixed=camera=='static')
     if depth["mode"]=="precision" and abs(depth["time"]-first)>.51:
         raise ValueError("Calibration frame does not match the requested clip.")
+    from mocap.manual_lens import ENV, KEY, matrix
+    if lens is not None:
+        if not isinstance(lens, dict):
+            raise ValueError('Invalid manual lens settings.')
+        matrix(lens, lens.get('width'), lens.get('height'))
     if camera == 'auto':
         from mocap.fusion_camera import is_static_camera
         camera = 'static' if is_static_camera(video, first, end) else 'moving'
@@ -32,6 +37,8 @@ def run(video,folder,first,end,mode,camera,rife,levels=None,depth=None,people=No
               sam_gpu_crop=True,sam_hand_stride4=True,hamer=False,vggt_opt=True)
     env=environment(os.environ.get('RGB_MOCAP_COMPUTE_MODE','auto'),
                     dict(static_camera=static,smoothing='global'),flow)
+    # Explicit Auto prevents a parent environment from leaking intrinsics into another clip.
+    env[ENV] = json.dumps(lens, allow_nan=False, separators=(',', ':'))
     env['RGB_MOCAP_RESOURCE_SAFETY']='1' if enabled() else '0'
     if people is not None:
         from mocap.fusion_people import selection, reconstruct
@@ -60,7 +67,7 @@ def run(video,folder,first,end,mode,camera,rife,levels=None,depth=None,people=No
         run_jobs(plans[1][1:],flow_project,env,report)
     atomic_json(folder/'fusion.json',dict(version=1,exmr=ex.relative_to(folder).as_posix(),
                 result=flow_project.relative_to(folder).as_posix(),camera=camera,fps_mode=mode,depth=depth,
-                **({'people':selected.ids} if people is not None else {})))
+                **({KEY:lens} if lens is not None else {}), **({'people':selected.ids} if people is not None else {})))
     event('fusion_ready',root=str(folder/'RGB Fusion'),project=str(flow_project))
 
 
@@ -71,9 +78,13 @@ if __name__=='__main__':
     configure(root)
     try:
         video,folder,start,end,mode,camera,rife,*levels=sys.argv[1:]
+        lens = None
+        if len(levels) >= 2 and levels[-2] == '--lens-json':
+            lens = json.loads(levels.pop())
+            levels.pop()
         people=json.loads(levels.pop()) if len(levels)==6 else None
         depth=json.loads(levels.pop()) if len(levels)==5 else None
-        run(Path(video),Path(folder),float(start),float(end),mode,camera,rife=='1',list(map(int,levels)) or None,depth,people)
+        run(Path(video),Path(folder),float(start),float(end),mode,camera,rife=='1',list(map(int,levels)) or None,depth,people,lens)
     except Exception as exc:
         event('failed',message='RGB Fusion: '+str(exc))
         raise

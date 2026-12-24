@@ -8,7 +8,7 @@ import gc, hashlib, json, math, os, sys, time
 import numpy as np
 from .paths import ROOT, HOME, UPSTREAM
 from .storage import atomic_json, sha256
-from .resource_cache import code_hash
+from .resource_cache import code_hash, lens_digest
 from .model_session import set_memory_budget
 from .compute_policy import gpu_memory_fraction
 from .result_artifacts import file_stat
@@ -101,7 +101,11 @@ def camera(project,emit):
     """One rotation estimate for the whole scene, sliced for visible takes."""
     import torch
     root=scene_root(project);state=json.loads((root/'project.json').read_text(encoding='utf-8'))
-    config=saved(root,state);context=dict(input=file_stat(root/'input.mp4'),frames=state['frames'],static=config['static_camera'],version=3,odometry=sha256(UPSTREAM/'ExMR/exmr/preprocessing/visual_odometry.py'),reader=sha256(Path(__file__).with_name('exmr_camera.py')))
+    config=saved(root,state);context=dict(input=file_stat(root/'input.mp4'),frames=state['frames'],static=config['static_camera'],version=3,odometry=lens_digest(sha256(UPSTREAM/'ExMR/exmr/preprocessing/visual_odometry.py')),reader=lens_digest(sha256(Path(__file__).with_name('exmr_camera.py'))))
+    from .manual_lens import calibrated
+    manual = calibrated(state)
+    if manual is not None:
+        context['manual_lens'] = state['manual_lens']
     receipt=root/'exmr_camera.json';path=root/'exmr_camera.npy'
     valid=False
     try:valid=json.loads(receipt.read_text(encoding='utf-8'))['identity']==context and json.loads(receipt.read_text(encoding='utf-8'))['output']==file_stat(path)
@@ -114,7 +118,7 @@ def camera(project,emit):
         else:
             emit('progress',current=0,total=0,message='ExMR: estimate one scene camera rotation (SimpleVO)')
             from .exmr_camera import rotations as estimate_rotations
-            rotations=np.asarray(estimate_rotations(root/'input.mp4',state['frames']),np.float32)
+            rotations=np.asarray(estimate_rotations(root/'input.mp4',state['frames'],manual=state.get('manual_lens')),np.float32)
         if rotations.shape!=(state['frames'],3,3) or not np.isfinite(rotations).all():raise ValueError('ExMR camera has incomplete frames')
         temporary=root/'exmr_camera.partial.npy';np.save(temporary,rotations);os.replace(temporary,path)
         atomic_json(receipt,dict(identity=context,output=file_stat(path)))
@@ -149,7 +153,8 @@ def identity(project,stage):
         upstream_api=sha256(UPSTREAM/'ExMR/exmr/pipeline.py'),
         motion_solver={name:sha256(UPSTREAM/'ExMR/exmr'/name) for name in
             ('model/exmr.py','model/global_traj.py','model/ik.py','geometry/camera.py')} if stage=='exmr' else {},
-        code=code_hash(Path(__file__)),upstream=sha256(UPSTREAM/'ExMR/RGB_MOCAP_PROVENANCE.json'))
+        **({'manual_lens':root_state['manual_lens'], 'lens_version':1} if root_state.get('manual_lens') else {}),
+        code=code_hash(Path(__file__)),upstream=lens_digest(sha256(UPSTREAM/'ExMR/RGB_MOCAP_PROVENANCE.json')))
 
 
 def frame_dir(project,n):

@@ -309,6 +309,13 @@ def build_workspace(w):
         w.view_choice.blockSignals(False)
     w.motion_view.view_changed.connect(view_changed)
     motion_header.addWidget(w.view_choice)
+    w.split_review_toggle = QCheckBox(localized('Split view', 'Два вида'))
+    w.split_review_toggle.setToolTip(localized(
+        'Show the same frame from a second perspective camera. For front and side, select Front in the main view. Only the main view is editable. Preview MP4 uses that pane’s size; turn Split view off for the full width.',
+        'Показать тот же кадр с другой перспективной камеры. Для пары спереди и сбоку выберите «Спереди» в основном виде. Правки только в основном виде. Ширина MP4 зависит от ширины этого вида: для полной ширины выключите «Два вида».'))
+    w.split_review_toggle.toggled.connect(w.camera_tools.review.set_enabled)
+    camera_stack.currentChanged.connect(lambda page: w.split_review_toggle.setEnabled(page == 0))
+    motion_header.addWidget(w.split_review_toggle)
     frame_view = button(tr("Frame All"), lambda:w.camera_tools.canvas.reset_view() if w.camera_tools.preview() else w.motion_view.frame_all(), motion_header)
     frame_view.setToolTip(tr('Fit all visible people in the 3D view.'))
     w.viewport_footer = QWidget()

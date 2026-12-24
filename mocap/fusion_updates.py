@@ -8,13 +8,14 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import time
 from urllib.parse import urlsplit
 
 
 from . import __version__ as DISPLAY_VERSION
 
 # Installed 5.1.x clients compare three integers and resolve the same numeric tag.
-VERSION = '5.1.4'
+VERSION = '5.1.5'
 PUBLIC_KEY = ('4543533120000000c89655d234b1835fa727e654d72da8dc28b735b20507607adeeb601f69250734'
               'a3a080e2aebd93410331645748b6e1a18686a1734b28805612ae656745e842e4')
 RELEASES = 'https://github.com/padavanr/RGB-Fusion/releases/'
@@ -166,6 +167,14 @@ class Download:
         self.timeout.start(45000)
         self.get(RELEASES + 'latest/download/' + MANIFEST, MANIFEST_LIMIT)
 
+    def start_package(self, manifest):
+        """Fetch only the exact signed release accepted by the user."""
+        fields = verify_manifest(manifest)
+        url = asset_url(fields)
+        self.manifest = manifest
+        self.timeout.start(45000)
+        self.get(url, fields['size'])
+
     def get(self, url, limit, redirects=0):
         from PySide6.QtCore import QUrl
         from PySide6.QtNetwork import QNetworkRequest
@@ -227,7 +236,7 @@ class Download:
             if self.manifest is None:
                 fields = verify_manifest(data)
                 if self.check_only:
-                    result = fields['version']
+                    result = data
                 elif version(fields['version']) > version(VERSION):
                     self.manifest = data
                     self.get(asset_url(fields), fields['size'])
@@ -245,6 +254,122 @@ class Download:
         self.done(True, result)
 
 
+def make_update_dialog(window, available_version):
+    """Render the approved native Qt prompt; it never downloads or installs anything."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+    from .language import localized as L
+    from .paths import ROOT
+    from .theme import set_appearance_style, ui_px as px
+
+    version(available_version)
+    dialog = QDialog(window)
+    dialog.setObjectName('fusionUpdateOffer')
+    dialog.setWindowTitle(L('RGB Fusion update', 'Обновление RGB Fusion'))
+    box = QVBoxLayout(dialog)
+    box.setContentsMargins(0, 0, 0, 0)
+    box.setSpacing(0)
+    # Pixel dimensions here are logical Qt pixels; app UI scale is independent of device DPI.
+    width = px(510)
+    if dialog.screen() is not None:
+        width = min(width, max(280, dialog.screen().availableGeometry().width() - 40))
+    dialog.setFixedWidth(width)
+
+    def label(text, style='', *, wrap=False):
+        result = QLabel(text)
+        result.setWordWrap(wrap)
+        if style:
+            set_appearance_style(result, style)
+        return result
+
+    header = QFrame()
+    header.setObjectName('updateHeader')
+    header.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+    set_appearance_style(header, 'QFrame#updateHeader {background:#292929; border-bottom:1px solid #191919;}')
+    top = QHBoxLayout(header)
+    top.setContentsMargins(px(20), px(12), px(20), px(12))
+    top.setSpacing(px(10))
+    icon = label('')
+    pixmap = QPixmap(str(ROOT / 'assets' / 'fusion.svg'))
+    if not pixmap.isNull():
+        icon.setPixmap(pixmap.scaled(px(25), px(25), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        top.addWidget(icon)
+    top.addWidget(label('RGB Fusion', 'font-size:14px;font-weight:600;color:#ededed;'))
+    top.addStretch()
+    box.addWidget(header)
+    content = QWidget()
+    body = QVBoxLayout(content)
+    body.setContentsMargins(px(22), px(17), px(22), 0)
+    body.setSpacing(0)
+    box.addWidget(content)
+    body.addWidget(label(L('Update available', 'Доступно обновление'),
+                         'font-size:23px;font-weight:600;color:#ededed;', wrap=True))
+    body.addSpacing(px(4))
+    body.addWidget(label(L('Installed package: {0}    →    Available: {1}',
+                           'Установлен пакет {0}    →    Доступен {1}').format(VERSION, available_version),
+                         'color:#a0a0a0;font-size:13px;', wrap=True))
+    body.addSpacing(px(16))
+    card = QFrame()
+    card.setObjectName('editor')
+    notes = QVBoxLayout(card)
+    notes.setContentsMargins(px(14), px(11), px(14), px(13))
+    notes.setSpacing(px(6))
+    notes.addWidget(label(L('What’s new', 'Что нового'), 'font-size:14px;font-weight:600;color:#ededed;'))
+    # Schema 1 has no notes. The numeric signed tag alone determines this URL.
+    link = label('<a href="' + RELEASES + 'tag/v' + available_version + '">' +
+                 L('View release notes on GitHub', 'Посмотреть изменения на GitHub') + '</a>', wrap=True)
+    link.setObjectName('updateNotes')
+    link.setTextInteractionFlags(Qt.TextBrowserInteraction)
+    link.setOpenExternalLinks(True)
+    notes.addWidget(link)
+    body.addWidget(card)
+    body.addSpacing(px(13))
+    body.addWidget(label(L('Save your project. Fusion will close to install the update.',
+                           'Сохраните проект: для установки Fusion закроется.'),
+                         'color:#b8b8b8;font-size:12px;', wrap=True))
+    buttons = QHBoxLayout()
+    buttons.setContentsMargins(px(22), px(16), px(22), px(18))
+    buttons.setSpacing(px(8))
+    buttons.addStretch()
+    later = QPushButton(L('Later', 'Отложить'))
+    later.setObjectName('updateLater')
+    later.setMinimumSize(px(100), px(33))
+    later.setToolTip(L('Remind me at startup after 24 hours.', 'Напомнить при запуске не раньше чем через сутки.'))
+    later.setAutoDefault(False)
+    later.setDefault(True)
+    later.clicked.connect(dialog.reject)
+    now = QPushButton(L('Update now', 'Обновить сейчас'))
+    now.setObjectName('updateNow')
+    now.setMinimumSize(px(148), px(33))
+    now.setAutoDefault(True)
+    set_appearance_style(now, 'QPushButton {background:#33ebe0;border-color:#33ebe0;color:#080c20;font-weight:600;}'
+                              'QPushButton:hover {background:#6af4ec;} QPushButton:pressed {background:#1ec7bd;}'
+                              'QPushButton:focus {border-color:#8184ff;}')
+    now.clicked.connect(dialog.accept)
+    buttons.addWidget(later)
+    buttons.addWidget(now)
+    box.addLayout(buttons)
+    # Large system DPI plus a large app scale can exceed the available desktop.
+    # Scroll only the text; keep the two choices visible at the bottom.
+    if dialog.screen() is not None:
+        max_height = max(200, dialog.screen().availableGeometry().height() - 48)
+        needed = max(box.sizeHint().height(), box.heightForWidth(width))
+        if needed > max_height:
+            box.removeWidget(content)
+            scroll = QScrollArea()
+            scroll.setObjectName('updateContentScroll')
+            scroll.setFrameShape(QFrame.NoFrame)
+            scroll.setWidgetResizable(True)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            scroll.setWidget(content)
+            box.insertWidget(1, scroll, 1)
+            dialog.setFixedHeight(max_height)
+
+    dialog.setTabOrder(later, now)
+    later.setFocus(Qt.OtherFocusReason)
+    return dialog
+
 class Updates:
     def __init__(self, window, menu, app):
         from PySide6.QtCore import QTimer
@@ -253,13 +378,15 @@ class Updates:
         from .resource_safety import path, read_settings
 
         self.window, self.app = window, app
-        self.ready = self.download = None
-        self.explicit_exit = self.manual = False
+        self.download = self.ready = self.candidate = self.approved = self.dialog = self.lease = None
+        self.manual = self.explicit_exit = self.closed = False
+        self.generation = 0
+        self.deferred = {}
         self.title = L('RGB Fusion updates', 'Обновления RGB Fusion')
         self.check_text = L('Check for updates…', 'Проверить обновления…')
         self.action = menu.addAction(self.check_text, self.clicked)
         if app is None:
-            # A checkout may inspect signed release metadata only, on request.
+            # A checkout can only inspect signed metadata, explicitly from Help.
             QApplication.instance().aboutToQuit.connect(self.cancel)
             return
         self.menu = submenu = menu.addMenu(self.title + ' · ' + DISPLAY_VERSION)
@@ -268,141 +395,289 @@ class Updates:
         try:
             settings = read_settings(path())
         except (OSError, ValueError):
-            settings = {'fusion_auto_check': False, 'fusion_auto_install': False}
-        self.check = self.choice(submenu, settings, 'fusion_auto_check',
-                                L('Check and download at startup', 'Проверять и скачивать при запуске'))
-        self.install = self.choice(submenu, settings, 'fusion_auto_install',
-                                  L('Install on exit', 'Устанавливать при выходе'))
+            settings = {'fusion_auto_check': False}
+        self.deferred = settings.get('fusion_update_deferred', {})
+        # Intentionally ignore the legacy fusion_auto_install setting, including True.
+        self.check = submenu.addAction(L('Check for updates at startup', 'Проверять обновления при запуске'))
+        self.check.setCheckable(True)
+        self.check.setChecked(settings.get('fusion_auto_check', True) is True)
+        self.check.triggered.connect(self.toggle)
+        # Closing a window may not immediately quit the application (child tools,
+        # tests, rejected close events). Never leave a request alive on such a close.
+        from PySide6.QtCore import QEvent, QObject
+        owner = self
+        class Lifetime(QObject):
+            def eventFilter(self, obj, event):
+                if not owner.closed:
+                    closing = event.type() == QEvent.Close and not owner.explicit_exit
+                    reopened = event.type() == QEvent.Show and owner.explicit_exit
+                    if closing or reopened:
+                        owner.startup.stop()
+                        owner.idle.stop()
+                        owner.candidate = None
+                        owner.cancel()
+                        owner.dismiss()
+                return False
+        self.lifetime = Lifetime(window)
         self.startup = QTimer(window)
         self.startup.setSingleShot(True)
         self.startup.timeout.connect(self.automatic)
+        self.idle = QTimer(window)
+        self.idle.setSingleShot(True)
+        self.idle.timeout.connect(self.offer)
+        window.installEventFilter(self.lifetime)
         if self.check.isChecked():
             self.startup.start(2500)
         QApplication.instance().aboutToQuit.connect(self.quit)
 
-    def choice(self, menu, settings, key, label):
-        from .resource_safety import update
+    def toggle(self, checked):
         from .language import localized as L
+        from .resource_safety import update
+        try:
+            update({'fusion_auto_check': checked})
+        except (OSError, ValueError):
+            self.check.setChecked(not checked)
+            self.status(L('Cannot save update preferences.', 'Не удалось сохранить параметры обновлений.'))
+            return
+        if not checked and not self.manual and self.approved is None:
+            self.startup.stop()
+            self.idle.stop()
+            self.cancel()
+            self.candidate = None
+            self.dismiss()
 
-        action = menu.addAction(label)
-        action.setCheckable(True)
-        action.setChecked(settings.get(key, True) is True)
-
-        def changed(checked):
-            try:
-                update({key: checked})
-            except (OSError, ValueError):
-                action.setChecked(not checked)
-                self.window.status.setText(L('Cannot save update preferences.', 'Не удалось сохранить параметры обновлений.'))
-                return
-            if action is self.check:
-                self.startup.stop()
-                if not checked and self.download and self.download.reply is not None and not self.manual:
-                    self.cancel()
-            if self.ready:
-                self.notice()
-
-        action.triggered.connect(changed)
-        return action
+    def status(self, text):
+        self.window.status.setText(text)
+        self.window.log.append(text)
 
     def automatic(self):
-        if self.check.isChecked() and not self.ready:
+        if not self.closed and self.check.isChecked() and not (self.download or self.dialog or self.candidate):
             self.begin(False)
 
     def begin(self, manual):
         from .language import localized as L
-
+        if self.closed or self.download is not None:
+            return
         self.manual = manual
         self.action.setText(L('Cancel update check', 'Отменить проверку обновлений'))
-        try:
-            if self.download is None:
-                self.download = Download(self.window, self.completed, check_only=self.app is None)
-            self.download.start()
-        except (ImportError, OSError, RuntimeError, ValueError):
-            self.completed(False, None)
+        self.request()
 
-    def cancel(self):
-        if self.download:
-            self.download.cancel()
+    def request(self, manifest=None):
+        self.generation += 1
+        token = self.generation
+        def done(ok, result):
+            if token == self.generation and not self.closed:
+                self.completed(ok, result)
+        try:
+            self.download = Download(self.window, done, check_only=True)
+            if manifest is None:
+                self.download.start()
+            else:
+                self.download.start_package(manifest)
+        except (ImportError, OSError, RuntimeError, ValueError):
+            done(False, None)
+
+    def end_request(self):
+        self.generation += 1
+        request, self.download = self.download, None
+        if request is not None:
+            request.cancel()
+            request.manager.deleteLater()
+            request.timeout.deleteLater()
         self.action.setText(self.check_text)
 
+    def cancel(self):
+        self.end_request()
+        self.approved = self.ready = None
+        self.explicit_exit = False
+        self.release_lease()
+
+    def release_lease(self):
+        if self.lease is not None:
+            self.lease.unlock()
+            self.lease = None
+
+    def dismiss(self):
+        dialog, self.dialog = self.dialog, None
+        if dialog is not None:
+            dialog.reject()
+            dialog.deleteLater()
+
     def clicked(self):
+        if self.closed:
+            return
         if self.app is not None:
             self.startup.stop()
-        if self.ready:
+            self.idle.stop()
+        if self.dialog is not None:
+            self.dialog.raise_()
+            return
+        if self.download is not None:
+            if not self.manual and self.approved is None:
+                self.manual = True  # Share the already running metadata request.
+            else:
+                self.cancel()
+            return
+        self.manual = True
+        if self.candidate:
             self.offer()
-        elif self.download and self.download.reply is not None:
-            self.cancel()
         else:
             self.begin(True)
 
+    def is_deferred(self, number):
+        memo = self.deferred
+        return (isinstance(memo, dict) and memo.get('version') == number and
+                type(memo.get('until')) is int and time.time() < memo['until'])
+
+    def postpone(self, number):
+        from .language import localized as L
+        from .resource_safety import update
+        self.deferred = {'version': number, 'until': int(time.time()) + 86400}
+        try:
+            update({'fusion_update_deferred': self.deferred})
+        except (OSError, ValueError):
+            self.status(L('Postponed for this session. Could not save the reminder.',
+                          'Отложено на этот сеанс. Не удалось сохранить срок напоминания.'))
+
+    def busy(self):
+        from PySide6.QtWidgets import QApplication
+        w = self.window
+        return (any(getattr(w, key, False) for key in ('busy', 'mamma_pending', 'contact_saving'))
+                or getattr(w, 'character_process', None) is not None
+                or getattr(w, '_preview_export', None) is not None
+                or any(widget.isVisible() and widget is not w and widget is not self.dialog
+                       and (widget.isModal() or widget.parentWidget() is w)
+                       for widget in QApplication.topLevelWidgets())
+                or QApplication.activeModalWidget() not in (None, self.dialog))
+
+    def unsafe_to_close(self):
+        # The main closeEvent may cancel jobs and only saves the view. There is no
+        # universal dirty marker: require a blank workspace, not a guessed save.
+        w = self.window
+        return (self.busy() or w.isWindowModified()
+                or any(getattr(w, key, None) is not None for key in ('video_path', 'project', 'workspace_root'))
+                or bool(getattr(w, 'characters', None))
+                or any(info.get('unsaved') for info in getattr(w, 'contact_tracks', {}).values()))
+
+    def warn_not_idle(self):
+        from .language import localized as L
+        self.status(L('Update not installed. Finish your tasks, save any open project, choose File → New Project, then check again in Help.',
+                      'Обновление не установлено. Завершите задачи, сохраните открытый проект, выберите «Файл → Новый проект» и повторите проверку в «Справке».'))
+
     def completed(self, success, result):
         from .language import localized as L
-
-        self.action.setText(self.check_text)
-        if self.app is None and success:
-            if version(result) > version(VERSION):
-                message = L('RGB Fusion {0} is available. Update this source checkout with Git.',
-                            'Доступен RGB Fusion {0}. Обновите эту рабочую копию через Git.').format(result)
-            else:
-                message = L('RGB Fusion {0} · No newer update available.',
-                            'RGB Fusion {0} · Новых обновлений нет.').format(DISPLAY_VERSION)
-            self.window.status.setText(message)
-            self.window.log.append(message)
+        if self.closed:
             return
-        self.ready = result
-        if result:
-            self.action.setText(L('Install {0} and exit…', 'Установить {0} и выйти…').format(result[0]))
-            self.notice()
+        accepted = self.approved
+        self.end_request()
+        if not success:
+            self.cancel()
+            if self.manual or accepted:
+                self.status(L('Could not download or verify the update. No changes were made.',
+                              'Не удалось скачать или проверить обновление. Приложение не изменено.'))
+            return
+        if accepted is not None:
+            try:
+                number, manifest, data = result
+                fields = verify_manifest(accepted)
+                if manifest != accepted or number != fields['version']:
+                    raise ValueError('Package differs from approved update')
+                verify_package(data, fields)
+            except (TypeError, KeyError, ValueError, OSError):
+                self.completed(False, None)
+                return
+            if self.unsafe_to_close():
+                self.cancel()
+                self.warn_not_idle()
+                return
+            self.ready = result
+            self.explicit_exit = True
+            if not self.window.close():  # Never arm a later, unrelated quit after a veto.
+                self.cancel()
+            return
+        try:
+            fields = verify_manifest(result)
+            number = fields['version']
+            newer = version(number) > version(VERSION)
+        except (ValueError, KeyError, TypeError, OSError):
+            self.completed(False, None)
+            return
+        if not newer:
             if self.manual:
-                self.offer()
-        elif self.manual:
-            self.window.status.setText(L('No newer update available.', 'Новых обновлений нет.') if success else
-                L('Could not download or verify the update. No changes were made.',
-                  'Не удалось скачать или проверить обновление. Приложение не изменено.'))
-
-    def notice(self):
-        from .language import localized as L
-
-        text = (L('RGB Fusion {0} will install on exit. Manage updates in Help.',
-                  'RGB Fusion {0} установится при выходе. Настройки обновлений в меню «Справка».')
-                if self.install.isChecked() else
-                L('RGB Fusion {0} is ready. Open Help to install.', 'RGB Fusion {0} загружено. Установка в меню «Справка».'))
-        self.window.log.append(text.format(self.ready[0]))
-        if not self.window.busy:
-            self.window.status.setText(text.format(self.ready[0]))
+                self.status(L('No newer update available.', 'Новых обновлений нет.'))
+        elif self.app is None:
+            self.status(L('RGB Fusion {0} is available. Update this source checkout with Git.',
+                          'Доступен RGB Fusion {0}. Обновите эту рабочую копию через Git.').format(number))
+        elif self.manual or not self.is_deferred(number):
+            self.candidate = result
+            self.offer()
 
     def offer(self):
-        from PySide6.QtWidgets import QMessageBox
         from .language import localized as L
-
-        w = self.window
-        def busy():
-            return w.busy or w.contact_saving or w.mamma_pending or getattr(w, '_preview_export', None) is not None
-        if busy():
-            w.log.append(L('Finish processing before installing.', 'Дождитесь окончания обработки перед установкой.'))
+        if self.closed or self.app is None or self.candidate is None or self.dialog is not None:
             return
-        question = L('Close RGB Fusion and install {0} now? Save your project before closing.',
-                     'Закрыть RGB Fusion и установить {0} сейчас? Перед выходом сохраните проект.')
-        if (QMessageBox.question(w, self.title, question.format(self.ready[0]),
-                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes and not busy()):
-            self.explicit_exit = True
-            if not w.close():
-                self.explicit_exit = False
+        if self.busy():
+            if self.manual:
+                self.warn_not_idle()
+            else:
+                self.idle.start(2500)
+            return
+        manifest = self.candidate
+        number = verify_manifest(manifest)['version']
+        if not self.manual and (not self.check.isChecked() or self.is_deferred(number)):
+            self.candidate = None
+            return
+        self.dialog = dialog = make_update_dialog(self.window, number)
+        def finished(code):
+            if self.dialog is not dialog:
+                return
+            self.dialog = None
+            dialog.deleteLater()
+            if self.closed:
+                return
+            if not code:
+                self.candidate = None
+                self.postpone(number)
+            elif self.unsafe_to_close():
+                self.warn_not_idle()
+            else:
+                from PySide6.QtCore import QLockFile
+                # Main bootstrap / installer also retain independent OS app locks.
+                lease = QLockFile(str(self.app / '.setup' / 'fusion-update-request.lock'))
+                lease.setStaleLockTime(0)
+                if not lease.tryLock(0):
+                    self.status(L('The update is already in progress or the installation folder is not writable.',
+                                  'Обновление уже выполняется или папка установки недоступна для записи.'))
+                    return
+                self.lease, self.approved = lease, manifest
+                self.action.setText(L('Cancel update download', 'Отменить загрузку обновления'))
+                self.request(manifest)
+        dialog.finished.connect(finished)
+        dialog.open()
 
     def quit(self):
+        if self.closed:
+            return
+        self.closed = True
         self.startup.stop()
-        self.cancel()
-        if self.ready and (self.explicit_exit or self.install.isChecked()):
-            try:
-                launch(self.app, *self.ready[1:])
-            except (OSError, ValueError, RuntimeError):
-                self.window.log.append('Could not start the verified update.')
-            self.ready = None
+        self.idle.stop()
+        package = self.ready if self.explicit_exit and self.approved is not None else None
+        self.dismiss()
+        self.end_request()
+        self.explicit_exit = False
+        self.candidate = self.ready = self.approved = None
+        try:
+            if package:
+                launch(self.app, *package[1:])
+        except (OSError, ValueError, RuntimeError):
+            self.window.log.append('Could not start the verified update.')
+        finally:
+            self.release_lease()
+
 
 
 def attach(window):
-    """Reserve automatic downloads and patch installation for offline builds."""
+    """Limit startup prompts and explicitly approved installations to offline builds."""
     import sys
     from .paths import ROOT
     from PySide6.QtWidgets import QMenu

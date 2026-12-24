@@ -179,7 +179,11 @@ def object_draws(view):
 
 
 def draw_objects(view, painter, native, clear_depth):
-    draws = list(object_draws(view))
+    packet = getattr(view, '_review_packet', None)
+    capture = getattr(view, '_review_capture', None)
+    draws = list(object_draws(view)) if packet is None else packet.get('objects', ())
+    if capture is not None:
+        capture['objects'] = draws
     if not draws:
         return
     edit = view.object_edit
@@ -222,6 +226,26 @@ def draw_objects(view, painter, native, clear_depth):
         view.object_edit.draw(view, painter)
     if not view.show_foot_locks:
         return
+    if packet is None:
+        contacts = _object_contact_points(view, draws)
+        if capture is not None:
+            contacts = list(contacts)
+            capture['object_contacts'] = contacts
+    else:
+        contacts = packet.get('object_contacts', ())
+    for side, point in contacts:
+        xy, z, _ = view.project(point)
+        if z > .08:
+            color = QColor(CONTACT_COLORS[side+2])
+            painter.setPen(QPen(QColor('#332e28'), 1.5))
+            painter.setBrush(color)
+            p = QPointF(*xy)
+            painter.drawEllipse(p, 5, 5)
+            painter.setPen(color)
+            painter.drawText(p + QPointF(8, -6), 'L Hand' if side == 0 else 'R Hand')
+
+
+def _object_contact_points(view, draws):
     owner = view.object_workspace
     for row, frame, pose in draws:
         ident, contacts = owner.active_object_contact(row, view.scene_time)
@@ -236,12 +260,4 @@ def draw_objects(view, painter, native, clear_depth):
             point = surface_point(row['kind'], pose, hand, row.get('diameters_mm'))
             if view.camera_edit is not None:
                 point = view.camera_edit.points(point)
-            xy, z, _ = view.project(point)
-            if z > .08:
-                color = QColor(CONTACT_COLORS[side+2])
-                painter.setPen(QPen(QColor('#332e28'), 1.5))
-                painter.setBrush(color)
-                p = QPointF(*xy)
-                painter.drawEllipse(p, 5, 5)
-                painter.setPen(color)
-                painter.drawText(p + QPointF(8, -6), 'L Hand' if side == 0 else 'R Hand')
+            yield side, point

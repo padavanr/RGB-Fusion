@@ -30,6 +30,8 @@ class MotionView(ViewportBase):
 
     def __init__(self):
         super().__init__()
+        self._review_peer = self._review_capture = None
+        self._review_revision = 0
         self.camera_edit=None
         self.object_edit = self.object_workspace = None
         self.object_contacts_selected = False
@@ -132,6 +134,12 @@ class MotionView(ViewportBase):
                           [[-edge, 0, value], [edge, 0, value]]])
         self.grid_minor = np.asarray(minor)
         self.grid_major = np.asarray(major)
+        self._grid_projection = None
+
+    def update(self, *args):
+        if getattr(self, '_review_peer', None) is not None:
+            self._review_revision += 1
+        return super().update(*args)
 
     def set_joints(self, path: Path | None):
         signature = (str(path), path.stat().st_mtime_ns, path.stat().st_size) if path and path.exists() else None
@@ -656,7 +664,10 @@ class MotionView(ViewportBase):
         drawn=False
         if OPENGL_VIEW:painter.beginNativePainting()
         try:
-            draws=list(workspace.character_draws())
+            packet = getattr(self, '_review_packet', None)
+            draws = packet.get('characters', ()) if packet is not None else list(workspace.character_draws())
+            if self._review_capture is not None:
+                self._review_capture['characters'] = draws
             if OPENGL_VIEW:
                 from .character_gl import CharacterRenderer
             active={data['asset']['key'] for _,data,*_ in draws}
@@ -1059,7 +1070,48 @@ class MotionView(ViewportBase):
             text=self.mesh_error or '; '.join(warnings[:2])
             painter.drawText(self.rect().adjusted(18,80,-95,-80),Qt.AlignTop|Qt.TextWordWrap,text)
 
+    def _project_lines(self, lines):
+        if not len(lines):
+            return []
+        eye, basis = self._paint_camera
+        view = (np.asarray(lines, dtype=float) - eye) @ basis.T
+        view = view[view[:, :, 2].max(axis=1) > 0.08]
+        if not len(view):
+            return []
+        for endpoint in (0, 1):
+            mask = view[:, endpoint, 2] < 0.08
+            behind, front = view[mask, endpoint], view[mask, 1 - endpoint]
+            if len(behind):
+                factor = (0.08 - behind[:, 2]) / (front[:, 2] - behind[:, 2])
+                view[mask, endpoint] = behind + (front - behind) * factor[:, None]
+        focal = self.height() * 0.5 / math.tan(math.radians(20))
+        xy = view[:, :, :2] * focal / np.maximum(view[:, :, 2:], 0.08)
+        xy[:, :, 0] += self.width() / 2
+        xy[:, :, 1] = self.height() / 2 - xy[:, :, 1]
+        return [QLineF(*segment.reshape(-1)) for segment in xy]
+
+    def _grid_lines(self):
+        # Only the fixed world grid is cached, never actors/contacts/trajectory.
+        # Exact eye and basis preserve Follow Actor, every navigation change and
+        # the near-plane clipping. Each viewport owns at most one projection.
+        eye,basis=self._paint_camera
+        key=(self.width(),self.height(),self.grid_floor,self.GRID_HALF_EXTENT,
+             eye.tobytes(),basis.tobytes(),
+             self.grid_minor.shape,self.grid_minor.dtype.str,self.grid_minor.tobytes(),
+             self.grid_major.shape,self.grid_major.dtype.str,self.grid_major.tobytes())
+        old=self._grid_projection
+        if old is not None and old[0]==key:
+            return old[1]
+        offset=np.array([0,self.grid_floor,0]);edge=self.GRID_HALF_EXTENT
+        lines=(self.grid_minor+offset,self.grid_major+offset,
+               [[[-edge,self.grid_floor+.001,0],[edge,self.grid_floor+.001,0]]],
+               [[[0,self.grid_floor+.001,-edge],[0,self.grid_floor+.001,edge]]])
+        projected=tuple(self._project_lines(part) for part in lines)
+        self._grid_projection=(key,projected)
+        return projected
+
     def paint_scene(self, event):
+        self._review_capture = {} if self._review_peer is not None else None
         painter = QPainter(self)
         painter.setFont(self.font())
         self._empty_people_notice=None
@@ -1071,38 +1123,21 @@ class MotionView(ViewportBase):
             lines3d([[a, b]], color, width)
 
         def lines3d(lines, color, width=1):
-            if not len(lines):
-                return
-            eye, basis = self._paint_camera
-            view = (np.asarray(lines, dtype=float) - eye) @ basis.T
-            view = view[view[:, :, 2].max(axis=1) > 0.08]
-            if not len(view):
-                return
-            for endpoint in (0, 1):
-                mask = view[:, endpoint, 2] < 0.08
-                behind, front = view[mask, endpoint], view[mask, 1 - endpoint]
-                if len(behind):
-                    factor = (0.08 - behind[:, 2]) / (front[:, 2] - behind[:, 2])
-                    view[mask, endpoint] = behind + (front - behind) * factor[:, None]
-            focal = self.height() * 0.5 / math.tan(math.radians(20))
-            xy = view[:, :, :2] * focal / np.maximum(view[:, :, 2:], 0.08)
-            xy[:, :, 0] += self.width() / 2
-            xy[:, :, 1] = self.height() / 2 - xy[:, :, 1]
-            painter.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap))
-            painter.drawLines([QLineF(*segment.reshape(-1)) for segment in xy])
+            projected=self._project_lines(lines)
+            if projected:
+                painter.setPen(QPen(QColor(color),width,Qt.SolidLine,Qt.RoundCap))
+                painter.drawLines(projected)
 
         floor = self.floor
-        offset = np.array([0, self.grid_floor, 0])
-        # Thin grid lines use Qt's fast line rasterizer. Antialiased strokes
-        # become expensive when the whole fixed floor is visible at a distance.
-        # Keep every world-space grid line; only the stroke rasterization changes.
+        # Keep the original stroke order, colors, widths and clip segments.
         painter.setRenderHint(QPainter.Antialiasing, False)
-        edge = self.GRID_HALF_EXTENT
         if self.show_grid:
-            lines3d(self.grid_minor + offset, theme_color("#454545", "#cbd4de"), .65)
-            lines3d(self.grid_major + offset, theme_color("#515151"), 1.0)
-            line3d([-edge, self.grid_floor + .001, 0], [edge, self.grid_floor + .001, 0], "#99515b", 1.1)
-            line3d([0, self.grid_floor + .001, -edge], [0, self.grid_floor + .001, edge], "#4c759c", 1.1)
+            styles=((theme_color("#454545", "#cbd4de"),.65),
+                    (theme_color("#515151"),1.),("#99515b",1.1),("#4c759c",1.1))
+            for projected,(color,width) in zip(self._grid_lines(),styles):
+                if projected:
+                    painter.setPen(QPen(QColor(color),width,Qt.SolidLine,Qt.RoundCap))
+                    painter.drawLines(projected)
         painter.setRenderHint(QPainter.Antialiasing, True)
         correction_plane_visible=self.first_person_hands is None and self.draw_correction_floor(painter,lines3d)
         self.name_labels_presented=[]
@@ -1258,7 +1293,7 @@ class MotionView(ViewportBase):
             painter.drawText(QRectF(15, self.height() - ui_px(26), self.width() - 30, ui_px(20)), Qt.AlignRight,
                              localized(f"Grid Y {self.grid_floor:+.3f} m | 20 m | 0.25 / 1 m | Y up", f"Сетка Y {self.grid_floor:+.3f} м | 20 м | 0,25 / 1 м | Y вверх"))
         # Six clickable axis endpoints, drawn back to front in camera space.
-        _, basis = self.camera()
+        _, basis = self._paint_camera
         origin = QPointF(self.width() - 56, 58)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(40, 40, 40, 160))
@@ -1285,5 +1320,8 @@ class MotionView(ViewportBase):
         self.draw_names(painter,self.scene_actors() if self.people_scene is not None else [] if self.people_mode else None)
         self._paint_camera = None
         painter.end()
+        if self._review_peer is not None:
+            self._review_peer.present(self._review_capture)
+        self._review_capture = None
 
 

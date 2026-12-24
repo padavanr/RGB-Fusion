@@ -63,9 +63,53 @@ FINGER_SMOOTHING_COMPAT = {
     "b4fe1235ba68a52f03456a90cb27e3aa3419430b52b56aa50f3ffb7d5c652d4d": "987790a15c6fed5870cb73b77e049edcfcf8cad606ac2050bd709d48905df90b",  # flow_correction.py
 }
 
+# Previously generated Auto receipts are valid for these exact opt-in lens revisions.
+# Manual receipts carry the calibration separately. Unknown revisions keep their own digest.
+LENS_AUTO_COMPAT = {
+    '0ff157277b3ba4d2f1a4d45baf7e331655d3e1f196da866b70d2a6a201eda3bc': '044a229561dbad3d393d1b1ed4a4ab4cf54d296f3e3638547ba51fba3767379a',  # worker.py
+    'd1cfb0d2850c9ba009ac0f8098f553faaef6a4811bac4cd9bc641b0b3509e3f4': 'bec411f14b322b037fac15b1604e13ec4736e4fea82d70c06d54dd2a0bee6af7',  # worker.py
+    '84aed87498bce671f90a4bc24d791a4f2e0ad079f3388d68256c1fb786f44476': 'b049dad7addc57a8c38840b43c1e8979b7a60263a49bf9084de51734b4fe4c7e',  # worker.py
+    '9f582ca95f079d18b7de4c3d28979196cb30c20a425fef2561e8306361c98908': '3e56abbc1e935837b274298a457c18f3e20376e81a001c8686503b7e9f81583a',  # engines.py
+    '8fb9c81a44db9bfa8435b8e66dbc88739bb6de115a86156f0f5d0cf4c84e2724': '6b38a1d3e5235ff1488a1e486007a240e4ebf3b7fe9512bddcbbe0d14675a5d6',  # engines.py
+    'b9d6432592a91c4c3774a8aadef925264ea4cfc0dfbde27c904e69d5c1ea11c0': '77c7162093f5bbf9b4dba46287f6542d5069cd3aef24444f531eac94335bd82f',  # exmr_backend.py
+    '22673928cb6cc9a9d4235875bbfcc1351f339f51c957e803bcceb6acddeddbae': 'd41918f565001c5d2773aa205e80794300f51bf5f6ff19d70f5e900f816f8662',  # exmr_backend.py
+    'aeaeab0890e19071d07049a3c6932dca257ab0725a04fcbd67f54787844d1fc1': '6fa25021e9772fd7affe95e07d6157d8c5037a17d9c888d664db9b99ead2253b',  # exmr_camera.py
+    'cff505f1a9aced820800cf947bebbccdb3c018ea872ec8311670ec2aadcd8a9b': '4ac78a13544a73b777265e51e09da8fe57634f0860d2bef875e477183424f149',  # exmr_camera.py
+    '8b3781f6c5c5559b752d7ffa9dcad668a4a1853a3171a6ae2b9705720f863813': '236871c6478d983543326eb8ee1f076caa922cfd69ac101953870b621422de8c',  # visual_odometry.py
+    'aa35d470bb113a545633a123633cc7878fda9bbb11d7243da1876473dc496742': '515d10936d35d33abd894a0709297637a70c4b9b6e65e16e7f75763bfd613fd4',  # visual_odometry.py
+    'eeae9927d1f45b55cfa64b49937e0d26759b7679b4866b33f14e1ef5cfd39343': 'dcfadc134bc7beaed8b0253e2bde5eb26fdf41d8a376b0c5d0dfe0f008c6376a',  # RGB_MOCAP_PROVENANCE.json
+    '2230231f549a5bcbbd5d6631a2303766ff811da4aaff6a354923e8856c974339': '90ef0f35e4b07c62f371e3efeca8c4cedbdf0c7e4840eea29cc11a7776df5e73',  # RGB_MOCAP_PROVENANCE.json
+    'ac3c0b9ff76bd9825fc324fbd1598f22a12d1f9c3e48fc88d127347e9f73748a': '6300b9920d7981218791e9dd580a5ff61ff6472bb4cf54bc28ab3f774484ec5d',  # camera
+    '543243a8d9f57341623cb8bdf399b4d1265ab7df8769628f3121a47614be3c17': '85cc5b407499303cb92ff36077d403691a8176c0324086466c5a9c18ed3f7ee6',  # features
+}
+
+
+def lens_digest(value):
+    return LENS_AUTO_COMPAT.get(value, value)
+
+
 def code_hash(path):
-    actual=sha256(path)
+    actual=lens_digest(sha256(path))
     actual=FINGER_SMOOTHING_COMPAT.get(actual,actual)
     actual=CAMERA_ALIGNMENT_COMPAT.get(actual,actual)
     actual=DEFAULT_VIDEO_PREPARATION.get(actual,actual)
     return DOWNLOAD_PROGRESS_ONLY.get(actual,LOGGING_ONLY.get(actual,POLICY_ONLY.get(actual,actual)))
+
+
+# CFR sampling is a separate numerical identity; only the unchanged legacy
+# branches may use a historical token. Require the exact reviewed files.
+_MAMMA_CFR_LEGACY = {
+    ('1c90cc236ca8bd0e300ce94e4f6a527e593088bbc2d609e803f5967052909c32', 'f63f636eca19296a8585905bf5be4f6801c410338a8c169d86c2e6523dd9fa26'):
+        ('303a40d96c7d6ec12e583ea27f8bf5eda9fea01f27731435aef50a8e4444edab', '303a40d96c7d6ec12e583ea27f8bf5eda9fea01f27731435aef50a8e4444edab'),
+}
+
+
+def mamma_legacy_pipeline_hash(path, *, interpolated=False):
+    path = __import__('pathlib').Path(path)
+    actual = sha256(path)
+    helper = path.with_name('mamma_sampling.py')
+    if helper.is_file():
+        previous = _MAMMA_CFR_LEGACY.get((actual, sha256(helper)))
+        if previous is not None:
+            return previous[0] if interpolated else previous[1]
+    return actual if interpolated else code_hash(path)

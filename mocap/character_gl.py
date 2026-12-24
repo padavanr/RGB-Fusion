@@ -73,6 +73,7 @@ class CharacterRenderer(MeshRenderer):
         self.textured=self.program(((QOpenGLShader.Vertex,TEXTURE_VERTEX),(QOpenGLShader.Fragment,TEXTURE_FRAGMENT)))
         self.textures={};self.batches=[]
         self.face_weights=None
+        self._uploaded_frame_values=None
 
     def load(self,asset,palette):
         if self.asset_key==asset['key']:return
@@ -132,13 +133,25 @@ class CharacterRenderer(MeshRenderer):
 
     def deform_frame(self,matrix,index):
         key=(self.asset_key,index)
+        # An animation layer, undo/redo or another viewport can supply different
+        # matrices for the same frame and asset. Compare the actual FP32 values
+        # uploaded to the GPU, not just the timeline index. One bounded pose
+        # snapshot is private to this renderer/context; never pin a loader window.
+        values=np.ascontiguousarray(matrix,dtype=np.float32)
+        if self.face_weights is not None:
+            values=np.ascontiguousarray(np.concatenate((values.ravel(),self.face_weights[index])),dtype=np.float32)
         if key==self.frame_key:
-            return
+            if self._uploaded_frame_values is not None and np.array_equal(values,self._uploaded_frame_values):
+                return
+        # GL upload/compute can fail after modifying the buffer. Do not retain
+        # a prior frame key or pose snapshot across an attempted upload.
+        self.frame_key=None
+        self._uploaded_frame_values=None
         if self.face_weights is not None:
             self.gl.glBindBufferBase(0x90D2,5,self.face_offsets.bufferId())
             self.gl.glBindBufferBase(0x90D2,6,self.face_deltas.bufferId())
-            matrix=np.concatenate((matrix.ravel(),self.face_weights[index]))
-        super().deform(matrix,key)
+        super().deform(values,key)
+        self._uploaded_frame_values=values.copy()
 
     def draw(self,eye,basis,width,height,color=(.71,.71,.71),transform=None,clear_depth=True):
         if not self.batches:
@@ -169,6 +182,7 @@ class CharacterRenderer(MeshRenderer):
         for texture in self.textures.values():texture.destroy()
         self.textures.clear();self.batches=[]
         self.face_weights=None
+        self._uploaded_frame_values=None
         super().release_buffers()
 
     def close(self):

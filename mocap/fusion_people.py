@@ -65,7 +65,7 @@ def selection(request, video, first, end, mode, rife, depth):
     return Selection(root, state, group, ids, offset)
 
 
-def _scene(base, selected, video, model, options, shared=None):
+def _scene(base, selected, video, model, options, shared=None, lens=None):
     """Start a clean workspace on the exact prepared frame grid, with no inherited takes."""
     root, state, group, ids, offset = selected
     source = dict(state["source"], path=str(video.resolve()), bytes=video.stat().st_size)
@@ -90,6 +90,10 @@ def _scene(base, selected, video, model, options, shared=None):
     keep = ("version", "source_sha256", "fps", "frames", "width", "height",
             "fps_mode", "fps_num", "fps_den", "interpolation")
     data = {k:state[k] for k in keep if k in state}
+    from .manual_lens import KEY, matrix
+    manual = matrix(lens, data["width"], data["height"])
+    if manual is not None:
+        data[KEY] = lens
     fixed = options["static_camera"] if model == "exmr" else options["camera_interval"] == -1
     data.update(source=source, start=start, end=end, stages={}, camera="static" if fixed else "moving",
                 workspace_root=os.path.relpath(base, target), pipeline=dict(model=model, result="initial"),
@@ -110,6 +114,16 @@ def _scene(base, selected, video, model, options, shared=None):
             src = safe_child(root, Path(p["preview"]) / name)
             if name == "tracking.npz" or src.is_file():
                 shutil.copy2(src, preview / name)
+        if manual is not None or state.get(KEY) is not None:
+            # Adjust this newly copied preview only. Never edit the original discovery.
+            file = preview / 'tracking.npz'
+            with np.load(file, allow_pickle=False) as archive:
+                payload = dict(archive)
+            w, h = data['width'], data['height']
+            f = float(np.hypot(w, h))
+            payload['K'] = (manual if manual is not None else
+                            np.array([[f, 0, w/2], [0, f, h/2], [0, 0, 1]], np.float32))
+            np.savez_compressed(file, **payload)
         for name in ("input.mp4", "preview.mp4", "preview.json"):
             if (target / name).is_file():
                 _link(target / name, preview / name)
@@ -160,8 +174,10 @@ def _match(ex, flow):
 def reconstruct(selected, folder, video, first, end, levels, depth, flow_options, env, report):
     ids = selected.ids
     report(f"RGB Fusion · Reusing {len(ids)} selected person tracks")
-    ex = _scene(folder / "ExMR", selected, video, "exmr", json.loads(env["RGB_MOCAP_EXMR_OPTIONS"]))
-    flow = _scene(folder / "RGB Fusion", selected, video, "flowhmr", flow_options, shared=ex)
+    from .manual_lens import ENV
+    lens = json.loads(env.get(ENV, 'null'))
+    ex = _scene(folder / "ExMR", selected, video, "exmr", json.loads(env["RGB_MOCAP_EXMR_OPTIONS"]), lens=lens)
+    flow = _scene(folder / "RGB Fusion", selected, video, "flowhmr", flow_options, shared=ex, lens=lens)
     ex_paths, ex_jobs = _prepare(ex, ids, first, end, env, report)
     flow_paths, flow_jobs = _prepare(flow, ids, first, end, env, report)
     _match(ex_paths, flow_paths)

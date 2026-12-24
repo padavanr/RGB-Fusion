@@ -1176,22 +1176,18 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             self.status.setText(str(error))
             return False
         manifest = json.loads((project / "project.json").read_text(encoding="utf-8"))
+        from .project_workspace import take_open_error
+        pending=take_open_error(project,manifest)
+        if pending:
+            self.status.setText(pending);return False
         self._rife_source_fps = float(manifest.get('source', {}).get('fps') or 0)
         self._fusion_take=(project/'rgb_fusion.json').is_file()
         self.set_motion_fps(manifest.get('fps_mode', 'default'))
         self.rife_interpolation.setChecked(bool(manifest.get('interpolation')))
         if manifest.get('pipeline',{}).get('model')=='prompthmr':
-            group=(project/manifest.get('people_root','.')).resolve()
-            if (group/'prompthmr_pending.json').exists():
-                self.status.setText('PromptHMR publication is incomplete. Reconstruct again; previous projects were preserved.');return False
             self.restore_prompthmr_options(manifest.get('prompthmr_options',{}))
         if manifest.get('pipeline',{}).get('model')=='gemx':
             self.restore_gemx_options(manifest.get('gemx_options',{}))
-        if manifest.get('pipeline',{}).get('model')=='mamma':
-            group=(project/manifest.get('people_root','.')).resolve()
-            if (group/'mamma_pending.json').exists():
-                self.status.setText('MAMMA publication is incomplete. Reconstruct again to finish; previous projects were preserved.')
-                return False
         self.stop_playback()
         self.clear_preview()
         self.motion_view.auto_fit = True

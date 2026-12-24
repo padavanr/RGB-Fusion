@@ -78,6 +78,7 @@ def prepare(path, job):
     from .project_workspace import create
     from .video import executable, probe
     from .rife_video import RECIPE, recipe, convert
+    from .mamma_sampling import KEY, ALGORITHM, verify_cfr, ffmpeg_nearest_filter
     previous = common_media(job['inputs'])
     checked = []
     for entry in job['inputs']:
@@ -86,6 +87,11 @@ def prepare(path, job):
         keys=('width','height','frames','fps','duration','seek_offset') if 'seek_offset' in saved else ('width','height')
         if any(actual[key]!=saved[key] for key in keys):
             raise ValueError('Source video metadata changed since it was opened. Open the cameras again.')
+        if KEY in saved:
+            confirmed = verify_cfr(entry['path'], actual)
+            if confirmed != saved[KEY]:
+                raise ValueError('Camera CFR timing changed or is no longer verified. Reopen the camera videos.')
+            actual[KEY]=confirmed
         checked.append({**entry,'metadata':actual})
     common = common_media(checked)
     if (job['end'] > common['duration'] and abs(job['end']-previous['duration'])<=1e-4
@@ -95,6 +101,8 @@ def prepare(path, job):
     interpolation = RECIPE if any(recipe(job.get('interpolation') == RECIPE, v['metadata']['fps'])
                                   for v in job['inputs']) else ''
     job['interpolation'] = interpolation
+    # Preserve the complete legacy path when RIFE was requested for any camera.
+    nearest = {e['id']:e['metadata'][KEY] for e in checked if KEY in e['metadata']} if not interpolation else {}
     if not job['start'] < job['end'] <= common['duration']+1e-4:
         raise ValueError('The common trim extends beyond a camera video.')
     n = round((job['end']-job['start'])*30)
@@ -135,6 +143,13 @@ def prepare(path, job):
     if interpolation:
         identity['interpolation'] = interpolation
         identity['code']['mamma_pipeline.py'] = sha256(ROOT/'mocap/mamma_pipeline.py')
+    if nearest:
+        identity['camera_sampling'] = dict(method=ALGORITHM, rates=nearest)
+        identity['code']['mamma_sampling.py']=sha256(ROOT/'mocap/mamma_sampling.py')
+    else:
+        # Keep the exact existing legacy token only for the reviewed bytes.
+        from .resource_cache import mamma_legacy_pipeline_hash
+        identity['code']['mamma_pipeline.py']=mamma_legacy_pipeline_hash(ROOT/'mocap/mamma_pipeline.py', interpolated=bool(interpolation))
     token=hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()[:24]
     slot=job['root']/'mamma'/'inference'/token
     cached=False
@@ -167,6 +182,8 @@ def prepare(path, job):
         # between common timeline ticks, then take the requested frame count.
         vf=(f"setpts=PTS-STARTPTS-{local_start:.9f}/TB,fps=30:start_time=0:eof_action=pass,"
             "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
+        if entry['id'] in nearest:
+            vf = ffmpeg_nearest_filter(nearest[entry['id']], local_start) + vf[vf.index('scale='):]
         if recipe(bool(interpolation), actual['fps']):
             convert(Path(entry['path']), output, local_start, n, layout='fit', emit=emit)
         else:

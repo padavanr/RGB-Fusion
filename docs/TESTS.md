@@ -4,6 +4,12 @@
 
 The most useful places to pause are the hands as the feet leave the ground in the [burpee](media/burpee.mp4) and the second shoe as the performer settles into the [parkour landing](media/parkour.mp4). These tests measure the animated mesh, repeatability and export timing. The filmed performances have no reference joint trajectories or force measurements.
 
+## Fusion 5.1.5
+
+The update dialog was exercised in the development Windows runtime with the actual Qt UI, in 48 combinations of Russian and English, light and dark themes, 75/100/125/200% application scaling and 100/125/200% display scaling on a virtual 1920 × 1080 display. After correcting overflow at maximum scaling, all 48 met the geometry, text, scroll and keyboard checks. Enter initially postpones; Tab can reach the actions, and the deliberately selected update action accepts Enter or Space. Esc postpones. The checks instantiate the dialog with a sample version; they do not contact GitHub or run an installer.
+
+The isolated 5.1.5 source candidate ran 1,050 CPU/Qt tests: 1,048 passed; two required the separately shipped native Motion Correction binary. There were no failures. The cumulative signed patch was applied and verified on temporary copies of the original 5.0.0 files and the 5.1.1, 5.1.2, 5.1.3 and 5.1.4 updates. Four previous updater clients verified and launched the same patch through a loopback test; modified application files were refused. These are isolated application-module tests, not a new complete installation of the model archive.
+
 ## Fusion 5.1.3
 
 We replayed the same 126-frame take on UE5 Manny in 5.1.0, 5.1.1 and 5.1.2. All three builds produced identical preview animation. The current version matched it with **5.1 post-processing** enabled. On Quinn, Mixamo and Character Creator, Blender also compared twelve mesh FBX exports from 5.1.2 and the current build across a turn and a burpee. Bone matrices and skinned vertex positions matched on all 1,296 exported frames.

@@ -1,5 +1,8 @@
 # MAMMA multi-view reconstruction
 
+**Frame timing in 5.1.5:** recordings with verified constant rates of 24/25/30/50/60 fps use corrected frame selection. This does not automatically synchronize different cameras. Unsupported or variable-rate input retains the original processing path.
+
+
 MAMMA reconstructs SMPL-X human motion from multiple camera views, including
 multi-person interactions. The [official input guide](https://github.com/cuevhv/mamma/blob/main/docs/YOUR-DATA.md)
 organizes footage and calibration by camera; it does not define four cameras as
