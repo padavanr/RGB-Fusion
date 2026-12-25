@@ -108,9 +108,13 @@ def _pack_fbx_textures(filename):
     return sorted(missing)
 
 
-def import_character(filename, out, *, inspect_only=False, custom=None):
+def import_character(filename, out, *, inspect_only=False, custom=None, native_cc=False, auto_native_cc=False):
     Path(io_path(out)).mkdir(parents=True,exist_ok=True)
     kind={'.fbx':'mixamo','.vrm':'vrm','.pmx':'pmx'}[filename.suffix.lower()]
+    if type(native_cc) is not bool or type(auto_native_cc) is not bool or (native_cc and auto_native_cc):
+        raise ValueError('Invalid native CC import selection.')
+    if (native_cc or auto_native_cc) and (kind != 'mixamo' or inspect_only or (auto_native_cc and custom is not None)):
+        raise ValueError('Native CC face requires a new original CC4 FBX with its matching JSON; automatic mode requires direct import.')
     bpy.ops.wm.read_factory_settings(use_empty=True)
     addons=Path(__file__).resolve().parents[2]/'third_party/character_import'
     sys.path.insert(0,str(addons))
@@ -200,11 +204,56 @@ def import_character(filename, out, *, inspect_only=False, custom=None):
     if not 0<count<=1_000_000:raise ValueError('Character preview supports 1 to 1,000,000 vertices.')
     rig=dict(kind=kind,armature=arm.name,semantic=semantic,trajectory_root=trajectory_root,bones=[dict(name=b.name,parent=b.parent.name if b.parent else None) for b in arm.data.bones],meshes=[dict(name=o.name,vertices=len(o.data.vertices)) for o in meshes])
     from .custom_face import rig_names
-    if kind=='mixamo':
+    native_meta = None
+    if native_cc or auto_native_cc:
+        from .cc_native import BIND_MARKER, prepare_native, create_metadata, validate_bound_native
+        status, plan = prepare_native(arm, meshes, filename)
+        if status == 'ready':
+            # Nothing has been baked/committed. A fresh raw CC source must not
+            # already carry our binding receipt. Keep explicit native strict.
+            reserved=set(mapping)|set(semantic.get('easy_fingers',{}).values())
+            if semantic.get('native_prop'):reserved.add(semantic['native_prop']['PropRoot'])
+            if BIND_MARKER in arm:
+                raise ValueError('CC source already carries a Fusion native binding. Reimport the original CC4 FBX and corresponding JSON.')
+            if set(plan['bones']) & reserved:
+                status='facial-body-role-conflict'
+            else:
+                pending=None
+                try:
+                    pending=create_metadata(arm, meshes, plan)
+                    validate_bound_native(arm, meshes, pending, neutral=True)
+                except (ValueError,TypeError,KeyError,AttributeError,IndexError,ArithmeticError) as error:
+                    # create_metadata writes only an inert marker after validation.
+                    # Remove only the marker created in this import, not user data.
+                    if pending is not None:
+                        marker=pending['rig_key'] + ':' + pending['plan_sha256']
+                        if arm.get(BIND_MARKER)==marker:del arm[BIND_MARKER]
+                    if native_cc:raise
+                    status='incompatible-native-binding'
+                    report('Face: native CC binding rejected: '+str(error))
+                else:native_meta=pending
+        if native_cc and native_meta is None:
+            raise ValueError('Native CC face unavailable ('+status+'). Reimport the matching original CC4 FBX and Expression JSON, or use ordinary compatibility import.')
+        if auto_native_cc and native_meta is None:
+            report('Face: automatic native CC unavailable ('+status+'); using compatible shape mode.')
+    if native_meta is not None:
+        rig['cc_native_face'] = native_meta
+        report('Face: native CC mode; raw corrective shapes and three authored facial bones')
+    elif kind=='mixamo':
+        from .cc_jaw_morphs import bake_cc_expressions
         from .cc_eye_morphs import add_missing_look
-        eyes = add_missing_look(arm,meshes)
+        cc = bake_cc_expressions(arm, meshes, filename)
+        eyes = add_missing_look(arm,meshes) if cc['status'] != 'applied' else 0
+        if cc['status'] != 'not-cc':
+            rig['cc_expression_bake'] = dict(schema=1, **cc, synthetic_eye_keys=eyes)
+            if cc['status'] == 'applied':
+                report(f"Face: baked {cc['targets']} authored CC expressions ({cc['mesh_keys']} mesh shape keys)")
+            elif cc['status'] == 'missing-sidecar':
+                report('Face: no CC Expression sidecar; keep the original morphs. For authored jaw and eye motion, reimport the FBX with its matching JSON.')
+            else:
+                report('Face: incompatible CC Expression sidecar; keep the original morphs. Reimport a matching CC FBX and JSON for authored jaw and eye motion.')
         if eyes:
-            report(f'Face: added {eyes} missing CC eyeball morphs')
+            report(f'Face: added {eyes} approximate CC eyeball morphs')
     rig['face_morphs']=rig_names(meshes)
     if preset_profile:rig['preset_profile']=preset_profile
     Path(io_path(out/f'{kind}-rig.json')).write_text(json.dumps(rig,ensure_ascii=False),encoding='utf8')
@@ -220,6 +269,10 @@ def import_character(filename, out, *, inspect_only=False, custom=None):
     save_blend(out/f'{kind}-rest.blend')
     preview(out,arm,None,1)
     metadata=dict(kind=kind,name=filename.stem,vertices=count,bones=len(arm.data.bones))
+    if 'cc_expression_bake' in rig:metadata['cc_expression_bake']=rig['cc_expression_bake']
+    if 'cc_native_face' in rig:
+        from .cc_native import metadata_summary
+        metadata['cc_native_face']=metadata_summary(rig['cc_native_face'])
     if missing_textures:metadata['missing_textures']=missing_textures
     if kind=='pmx':metadata['mmd_import_scale']=.08
     Path(io_path(out/'import.json')).write_text(json.dumps(metadata),encoding='utf8')
@@ -288,6 +341,35 @@ def preview(out,arm,keyed,n,face_weights=None,*,experimental_postprocessing=Fals
                 report(f'Face preview: {len(eyes)} PMX eye bones')
         except (OSError, ValueError, KeyError, TypeError) as error:
             report(f'Eye preview unavailable: {error}')
+    native_meta = native_plan = native_values = native_channels = None
+    if kind == 'mixamo':
+        rig_path = Path(io_path(out/'mixamo-rig.json'))
+        rig_record = json.loads(rig_path.read_text(encoding='utf8')) if rig_path.is_file() else {}
+        import_record = json.loads(metadata.read_text(encoding='utf8')) if metadata.is_file() else {}
+        from .cc_native import BIND_MARKER
+        rig_native = rig_record.get('cc_native_face')
+        import_native = import_record.get('cc_native_face')
+        if 'cc_native_face' in rig_record or 'cc_native_face' in import_record or BIND_MARKER in arm:
+            from .cc_native import validate_bound_native, metadata_summary
+            from .blender_cc_native import read_native_track
+            from ..face_rig import CHANNELS
+            if rig_native is None or (metadata.is_file() and import_native != metadata_summary(rig_native)):
+                raise ValueError('Native CC preview metadata differs; reimport the original rig.')
+            native_meta = rig_native
+            native_plan = validate_bound_native(arm, list(scene.objects), native_meta)
+            if keyed and set(native_plan['bones']) & set(keyed):
+                raise ValueError('Native CC facial bones overlap body animation.')
+            dynamic.update(native_plan['bones'])
+            if not 0 < n <= (16 * 1024**2) // (4*len(CHANNELS)):
+                raise ValueError('Native CC face preview exceeds the frame budget.')
+            native_channels = np.asarray(CHANNELS)
+            if face_weights is None:
+                native_values = np.zeros((n,len(CHANNELS)), np.float32)
+            else:
+                src,values = read_native_track(face_weights,n)
+                if len(src) != len(CHANNELS) or set(src) != set(CHANNELS):
+                    raise ValueError('Native CC preview requires complete canonical face weights.')
+                native_values = values[:,[src.index(c) for c in CHANNELS]]
     dynamic={name for name in dynamic if name in arm.data.bones}
     palette=sorted(dynamic);index={name:i for i,name in enumerate(palette)}
     # Unkeyed descendants inherit the nearest moving bone's deformation.
@@ -316,7 +398,19 @@ def preview(out,arm,keyed,n,face_weights=None,*,experimental_postprocessing=Fals
     vertices=np.concatenate(vertices).astype('float32');faces=np.asarray(faces,np.uint32)
     offsets,neighbors=adjacency(faces,len(vertices))
     np.savez(io_path(out/'preview.npz'),vertices=vertices,colors=np.concatenate(colors),faces=faces,weights=np.asarray(influences,np.float32),rows=np.asarray(rows,np.uint32),offsets=offsets,neighbors=neighbors)
-    if face_weights is not None:
+    if native_plan is not None:
+        from .face_preview import FILE, write_preview
+        # Store only ordinary raw corrective geometry plus canonical fallback.
+        # A temporary neutral source is used even for a newly imported rest rig.
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=io_path(out),prefix='native-face-') as tmp:
+            path=Path(tmp)/'weights.npz'
+            np.savez(io_path(path),channels=native_channels,weights=native_values)
+            matched=write_preview(out/FILE, meshes, A, path, n, pmx=False)
+        if not matched:
+            raise ValueError('Native CC raw corrective preview is unavailable.')
+        report(f'Face preview: {matched} raw morphs and experimental native bones')
+    elif face_weights is not None:
         from .face_preview import FILE, write_preview
         face_path = out / FILE
         try:
@@ -338,6 +432,21 @@ def preview(out,arm,keyed,n,face_weights=None,*,experimental_postprocessing=Fals
         from .rod_bake import write_centers
         write_centers(out, arm, palette, frames)
     frames.flush();del frames
+    if native_plan is not None:
+        from .face_preview import _digest, FILE
+        face_names=native_plan['bones'];face_set=set(face_names)
+        ancestors=[]
+        for name in face_names:
+            bone=arm.data.bones[name].parent
+            while bone is not None and bone.name not in face_set:bone=bone.parent
+            ancestors.append(bone.name if bone else '')
+        bind=np.asarray([arm.matrix_world@arm.data.bones[name].matrix_local for name in face_names],dtype=np.float64)
+        np.savez(io_path(out/'preview-native-face.npz'),schema=np.asarray(1,dtype=np.int32),mode=np.asarray(native_meta['mode']),
+            rig_key=np.asarray(native_meta['rig_key']),plan_sha256=np.asarray(native_meta['plan_sha256']),
+            palette_names=np.asarray(palette),face_bones=np.asarray(face_names),face_ancestor=np.asarray(ancestors),bind_world=bind,
+            face_native_channels=native_channels,face_native_values=native_values,
+            preview_sha256=np.asarray(_digest(out/'preview.npz')),face_sha256=np.asarray(_digest(out/FILE)),
+            frames_sha256=np.asarray(_digest(out/'preview-frames.npy')))
 
 
 def main(args):
@@ -348,6 +457,12 @@ def main(args):
         if not (2 <= n <= 7200 and 1 <= fps <= 120):
             raise ValueError('Invalid keyframe clip duration or frame rate.')
         arm, keyed = layers.blank(out, n, fps)
+        rig=json.loads(Path(io_path(out/'mixamo-rig.json')).read_text(encoding='utf8'))
+        if 'cc_native_face' in rig:
+            from .cc_native import validate_native_metadata
+            plan=validate_native_metadata(rig['cc_native_face'])
+            with np.load(io_path(out/'mixamo-canonical.npz')) as canonical:
+                layers.write_anchors(out,arm,sorted(set(keyed)|set(plan['bones'])),canonical['names'].tolist()[:22],rig,n)
         preview(out, arm, keyed, n)
         Path(io_path(out/'bake.json')).write_text(json.dumps(dict(
             keyed_bones=keyed,frames=n,object_animation_channels=0)),encoding='utf8')
@@ -360,9 +475,12 @@ def main(args):
         rig=json.loads(Path(io_path(folder/'mixamo-rig.json')).read_text(encoding='utf8'))
         if bpy.context.scene.frame_start != 1 or bpy.context.scene.frame_end != info['frames']:
             raise ValueError('Saved animation length differs from its preview.')
-        names = layers.existing_names(folder, info['keyed_bones'], info['frames'],
-                                      rig['semantic'].get('native_prop'))
-        layers.write_anchors(out,arm,info['keyed_bones'],names,rig,info['frames'])
+        keyed=info['keyed_bones']
+        if 'cc_native_face' in rig:
+            from .cc_native import validate_native_metadata
+            keyed=sorted(set(keyed)|set(validate_native_metadata(rig['cc_native_face'])['bones']))
+        names = layers.existing_names(folder, keyed, info['frames'], rig['semantic'].get('native_prop'))
+        layers.write_anchors(out,arm,keyed,names,rig,info['frames'])
     elif mode=='face_targets':
         from .custom_face import rig_names
         bpy.ops.wm.open_mainfile(filepath=io_path(Path(rest[0])/'animation.blend'),load_ui=False)
@@ -372,11 +490,16 @@ def main(args):
     elif mode=='inspect_fbx':
         import_character(Path(rest[0]),out,inspect_only=True)
     elif mode=='import':
+        native_cc=bool(rest and rest[-1]=='--cc-native-face')
+        auto_native_cc=bool(rest and rest[-1]=='--cc-auto-native-face')
+        if native_cc or auto_native_cc:rest.pop()
+        if any(x in ('--cc-native-face','--cc-auto-native-face') for x in rest):
+            raise ValueError('Invalid native CC import selection.')
         if len(rest)==3 and rest[1]=='preset':
             custom={'manny':'ue5','quinn':'ue5','ue4':'ue4','mixamo':'mixamo'}[rest[2]]
         else:
             custom=json.loads((out/'mapping.json').read_text(encoding='utf8')) if len(rest)>1 else None
-        import_character(Path(rest[0]),out,custom=custom)
+        import_character(Path(rest[0]),out,custom=custom,native_cc=native_cc,auto_native_cc=auto_native_cc)
     elif mode=='textures':
         kind=json.loads(Path(io_path(out/'import.json')).read_text(encoding='utf8'))['kind']
         if kind not in {'mixamo','vrm','pmx'}:raise ValueError('Unsupported character kind')
@@ -400,8 +523,12 @@ def main(args):
         if rest[0]=='mixamo' and (experimental or Path(io_path(out/'animation-layers.json')).is_file()):
             from . import animation_layers as layers
             rig=json.loads(Path(io_path(out/'mixamo-rig.json')).read_text(encoding='utf8'))
+            anchor_keyed=keyed
+            if 'cc_native_face' in rig:
+                from .cc_native import validate_native_metadata
+                anchor_keyed=sorted(set(keyed)|set(validate_native_metadata(rig['cc_native_face'])['bones']))
             with np.load(io_path(out/'mixamo-canonical.npz')) as canonical:
-                layers.write_anchors(out,arm,keyed,canonical['names'].tolist(),rig,n)
+                layers.write_anchors(out,arm,anchor_keyed,canonical['names'].tolist(),rig,n)
         preview(out,arm,keyed,n,face_weights,experimental_postprocessing=experimental)
         Path(io_path(out/'bake.json')).write_text(json.dumps(dict(keyed_bones=keyed,frames=n,object_animation_channels=0)),encoding='utf8')
     elif mode=='export':
@@ -416,7 +543,8 @@ def main(args):
         face_weights = options.get('face_weights')
         if face_weights and fmt == 'fbx' and not include_mesh:
             raise ValueError('Character shape keys require FBX export with the mesh included.')
-        kind=json.loads(Path(io_path(folder/'import.json')).read_text(encoding='utf8'))['kind']
+        import_info=json.loads(Path(io_path(folder/'import.json')).read_text(encoding='utf8'))
+        kind=import_info['kind']
         if fmt=='vmd':
             if kind!='pmx':raise ValueError('VMD export requires a PMX character')
             from .vmd_export import export_vmd
@@ -427,7 +555,16 @@ def main(args):
         bpy.ops.wm.open_mainfile(filepath=io_path(folder/'animation.blend'),load_ui=False)
         arm=next(o for o in bpy.context.scene.objects if o.type=='ARMATURE')
         rig_file=Path(io_path(folder/f'{kind}-rig.json'))
-        preset=rig_file.is_file() and json.loads(rig_file.read_text(encoding='utf8')).get('preset_profile')
+        rig_data=json.loads(rig_file.read_text(encoding='utf8')) if rig_file.is_file() else {}
+        preset=rig_data.get('preset_profile')
+        native_plan=None
+        from .cc_native import BIND_MARKER
+        if face_weights and ('cc_native_face' in rig_data or 'cc_native_face' in import_info or BIND_MARKER in arm):
+            from .cc_native import validate_bound_native, metadata_summary
+            native_meta=rig_data.get('cc_native_face')
+            if kind!='mixamo' or native_meta is None or import_info.get('cc_native_face') != metadata_summary(native_meta):
+                raise ValueError('Native CC metadata differs; reimport the original FBX and JSON.')
+            native_plan=validate_bound_native(arm,list(bpy.context.scene.objects),native_meta)
         arm.name='Armature' if preset else rest[3]
         info=json.loads(Path(io_path(folder/'bake.json')).read_text(encoding='utf8'))
         kind=json.loads(Path(io_path(folder/'import.json')).read_text(encoding='utf8'))['kind']
@@ -483,7 +620,13 @@ def main(args):
             face_objects = [obj for obj in bpy.context.selected_objects if obj not in props]
             scene = bpy.context.scene
             path = Path(face_weights)
-            if options.get('face_rig'):
+            if native_plan is not None:
+                from .blender_cc_native import bake_native_face
+                profile=json.loads(Path(io_path(options['face_rig'])).read_text(encoding='utf8')) if options.get('face_rig') else None
+                bones,face_channels=bake_native_face(arm,face_objects,path,scene.frame_start,scene.frame_end,
+                    native_plan,allowed,report,explicit_profile=profile)
+                allowed.update(bones)
+            elif options.get('face_rig'):
                 from .custom_face import bake_custom
                 profile=json.loads(Path(io_path(options['face_rig'])).read_text(encoding='utf8'))
                 bones,face_channels=bake_custom(arm,face_objects,path,

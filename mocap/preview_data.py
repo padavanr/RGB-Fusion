@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import math
 import json
 from pathlib import Path
 from threading import Condition, get_ident
@@ -43,12 +44,14 @@ class FrameArray:
             self.offset = source.tell()
             if fortran or self.dtype.hasobject or not self.shape:
                 raise ValueError("Preview requires a C-order numeric frame array")
+            self.ndim = len(self.shape)
+            self.stride = math.prod(self.shape[1:]) * self.dtype.itemsize
+            if self.stride <= 0 or self.offset + len(self) * self.stride != os.fstat(source.fileno()).st_size:
+                raise ValueError("Preview array is truncated or has an invalid frame size")
+            self.block_frames = max(1, 65536 // self.stride)
         except Exception:
             self.source.close()
             raise
-        self.ndim = len(self.shape)
-        self.stride = int(np.prod(self.shape[1:])) * self.dtype.itemsize
-        self.block_frames = max(1, 65536 // self.stride)
         self.blocks = OrderedDict()
         self.max_blocks=max_blocks
 
@@ -141,7 +144,15 @@ def mapped_array(archive: Path, key: str, cancelled=lambda: False):
     folder = archive.parent / ".preview_cache" / archive.stem
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{key}-{stat.st_size}-{stat.st_mtime_ns}.npy"
-    if not target.exists():
+    if cancelled():
+        raise LoadCancelled()
+    # A derived cache can be damaged after a crash or interrupted disk write.
+    # Never require the user to delete it manually; rebuild from the immutable
+    # source archive, and validate the replacement before publishing it.
+    array = None
+    try:
+        array = FrameArray(target, max_blocks=4)
+    except (OSError, ValueError, EOFError):
         temporary = target.with_suffix(f".{os.getpid()}.{get_ident()}.partial")
         try:
             with zipfile.ZipFile(archive) as source, source.open(key + ".npy") as entry, temporary.open("wb") as output:
@@ -152,15 +163,22 @@ def mapped_array(archive: Path, key: str, cancelled=lambda: False):
                     if not chunk:
                         break
                     output.write(chunk)
-            if not target.exists():
-                try:
-                    os.replace(temporary, target)
-                except OSError:
-                    if not target.exists():
-                        raise
+            if cancelled():
+                raise LoadCancelled()
+            checked = FrameArray(temporary, max_blocks=4)
+            checked.close()
+            try:
+                os.replace(temporary, target)
+            except OSError:
+                # Another loader may have just installed a valid generation.
+                # Accept only a cache that passes the same structural checks.
+                array = FrameArray(target, max_blocks=4)
+            if array is None:
+                array = FrameArray(target, max_blocks=4)
         finally:
             temporary.unlink(missing_ok=True)
     if cancelled():
+        array.close()
         raise LoadCancelled()
     # Old revisions are no longer useful. Windows protects any mapping still in use.
     for old in folder.glob(f"{key}-*.npy"):
@@ -169,7 +187,7 @@ def mapped_array(archive: Path, key: str, cancelled=lambda: False):
                 old.unlink()
             except OSError:
                 pass
-    return FrameArray(target,max_blocks=4)
+    return array
 
 
 def motion_summary(joints):
@@ -229,7 +247,6 @@ def load_contact_track(project,base,cancelled=lambda:False):
 class ProjectPreview:
     def __init__(self, project):
         self.project = project
-        self.signature = project_signature(project)
         self.arrays = {}
         self.summaries = {}
         self.mesh_asset = None
@@ -237,6 +254,7 @@ class ProjectPreview:
         self.quality_note = ''
         self.target_assets = {}
         self.target_info = {}
+        self.signature = project_signature(project)
 
     def close(self):
         for array in self.arrays.values():
@@ -305,9 +323,10 @@ class PreviewDataLoader(QThread):
                     return
                 generation, project = self.pending
                 self.pending = None
-            result = ProjectPreview(project)
+            result = None
             cancelled = lambda: self.stopping or generation != self.generation
             try:
+                result = ProjectPreview(project)
                 from .first_person.rig import is_project as is_first_person_take, open_preview as open_first_person
                 if is_first_person_take(project):
                     open_first_person(result, cancelled)
@@ -435,9 +454,9 @@ class PreviewDataLoader(QThread):
                     raise LoadCancelled()
                 self.ready.emit(generation, result)
             except LoadCancelled:
-                result.close()
+                if result is not None:result.close()
             except Exception as error:
-                result.close()
+                if result is not None:result.close()
                 if not cancelled():
                     from .storage import path_error_message
                     self.failed.emit(generation, path_error_message(error))

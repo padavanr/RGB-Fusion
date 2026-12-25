@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QLineEdit,QTreeWidget,QTreeWidgetItem,
-    QDialogButtonBox,QCheckBox)
+    QDialogButtonBox,QCheckBox,QToolButton)
 from .retarget.easy import ROLES,NAMES,FINGERS,PROP_ROLES,validate
 from .retarget.fbx_roles import suggest_fbx
 from .fusion_experimental import enabled
@@ -34,7 +34,7 @@ def _mapping_error(error):
 
 
 class EasyDialog(QDialog):
-    def __init__(self, parents, sources, parent=None):
+    def __init__(self, parents, sources, parent=None, *, native_available=False):
         super().__init__(parent)
         self.parents = parents
         self.setWindowTitle(L('Easy Mode · FBX', 'Перенос анимации · Сопоставление костей FBX'))
@@ -65,6 +65,28 @@ class EasyDialog(QDialog):
                                 'Выберите строку слева, затем укажите кость справа. Кости пальцев можно пропустить.'))
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
+        self.native_face = None
+        if native_available:
+            self.native_face = QCheckBox(L('Native CC jaw and eyes (Experimental)',
+                                          'Нативная челюсть и глаза CC (Экспериментально)'))
+            self.native_face.setChecked(False)
+            self.native_face.setToolTip(L(
+                'Use actual authored facial bones and original corrective shapes from the matching CC4 Expression JSON. New import only. Custom face mapping is disabled.',
+                'Настоящие лицевые кости и исходные корректирующие шейпы из соответствующего CC4 Expression JSON. Только новый импорт. Своя карта мимики недоступна.'))
+            self.native_face_advanced = QToolButton()
+            self.native_face_advanced.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self.native_face_advanced.setText(L('Advanced face options','Расширенные настройки лица'))
+            self.native_face_advanced.setArrowType(Qt.RightArrow)
+            self.native_face_advanced.setCheckable(True)
+            self.native_face_advanced.setChecked(False)
+            self.native_face.hide()
+            layout.addWidget(self.native_face_advanced)
+            layout.addWidget(self.native_face)
+            def expose_native(checked):
+                if not checked:self.native_face.setChecked(False)
+                self.native_face_advanced.setArrowType(Qt.DownArrow if checked else Qt.RightArrow)
+                self.native_face.setVisible(checked)
+            self.native_face_advanced.toggled.connect(expose_native)
         row = QHBoxLayout()
         layout.addLayout(row,1)
         self.rows = (*ROLES,*PROP_ROLES) if enabled(parent) else ROLES

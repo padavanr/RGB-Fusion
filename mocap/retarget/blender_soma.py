@@ -7,7 +7,7 @@ import bpy
 from mathutils import Matrix
 import numpy as np
 
-from mocap.gemx_result import FPS, MESH, POSE, load_rig
+from mocap.gemx_result import FPS, POSE, load_rig
 from mocap.gemx_retarget import BODY, finger_mapping
 from .blender_bake import A, align, curves, key_values, rotation
 from .file_paths import io_path, save_blend
@@ -26,7 +26,6 @@ def bake(out, kind, project, motion=None):
     source_indices = {name: i for i, name in enumerate(source_rig['names'])}
     source_rest = source_rig['rest']
     native = np.load(io_path(motion / POSE), mmap_mode='r', allow_pickle=False)
-    surface = np.load(io_path(motion / MESH), mmap_mode='r', allow_pickle=False)
     mapping = dict(zip(targets, BODY))
     mapping.update(finger_mapping(kind, arm.data.bones.keys(), rig['semantic']))
     if kind == 'pmx' and '腰' in arm.data.bones:
@@ -123,11 +122,15 @@ def bake(out, kind, project, motion=None):
         key_values(arm, pb.path_from_id('rotation_quaternion'), q)
 
     native_root = native[:, 0, :3, 3] @ A.T
-    start = native_root[0].copy()
-    # Preserve the source starting X/Z in app space and its height above the
-    # preview floor. Scale travel by the character's original leg proportions.
-    start[2] = float(surface[0, :, 1].min()) * scale
-    desired_hips = heads[targets[0]] + start + (native_root - native_root[0]) * scale
+    source_bind_hips = source_rest[source_indices['Hips'], :3, 3] @ A.T
+    # Preserve the source starting horizontal placement and scale its travel.
+    # The Native77 rig rest is registered with its neutral soles on the floor
+    # (gemx_pipeline.evaluate); world-root Y already includes the committed
+    # floor offset. Transfer absolute height relative to that stable bind,
+    # not relative to the first animated hips or the first frame's sole height.
+    # Otherwise a take starting crouched floats its entire subsequent motion.
+    desired_hips = heads[targets[0]] + native_root[0] + (native_root - native_root[0]) * scale
+    desired_hips[:, 2] = heads[targets[0]][2] + (native_root[:, 2] - source_bind_hips[2]) * scale
     shift = desired_hips - positions[targets[0]]
     pb = arm.pose.bones[root_name]
     if any(not c.mute and c.influence > 0 for c in pb.constraints):

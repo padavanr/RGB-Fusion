@@ -83,10 +83,25 @@ def steady_eyes(values, valid, fps, channels):
     if not len(index):
         return values
     eyes = [channels.index('eyeBlinkLeft'), channels.index('eyeBlinkRight')]
-    blink = values[index][:, eyes].min(1)
-    rest = percentile_filter(blink, 20, size=2*round(fps)+1, mode='nearest')
+    # Gaps that reset the One Euro filter also start a new resting reference;
+    # data from before a lost track must not modify the reacquired eyelids.
+    segments = np.split(index, np.flatnonzero(np.diff(index) / fps > .25) + 1)
+    half = round(fps)
+    window = 2 * half + 1
     out = values.copy()
-    out[index[:, None], eyes] = np.clip((blink-rest)/np.maximum(1.-rest, .1), 0., 1.)[:, None]
+    for frames in segments:
+        blink = values[frames][:, eyes].min(1)
+        if len(blink) < window:
+            # Exact nearest-edge 20th order statistic, including for a single
+            # sample. Never pass an oversized footprint to the native filter.
+            padded = np.pad(blink, (half, half), mode='edge')
+            rank = window // 5
+            rest = np.asarray([np.partition(padded[i:i + window], rank)[rank]
+                               for i in range(len(blink))], dtype=blink.dtype)
+        else:
+            rest = percentile_filter(blink, 20, size=window, mode='nearest')
+        out[frames[:, None], eyes] = np.clip(
+            (blink - rest) / np.maximum(1. - rest, .1), 0., 1.)[:, None]
     return out
 
 
@@ -104,8 +119,9 @@ def prepare_archive(root, cancelled=None):
     from .face_data import FaceArchive
 
     archive = FaceArchive(root)
-    from .face_neutral import neutral_frames, relative_values
+    from .face_neutral import neutral_frames, regional_frames, apply_neutral, apply_offsets
     archive.neutral_frames = neutral_frames(archive)
+    archive.regional_frames = regional_frames(archive)
     fps = float(archive.info['fps'])
     for slot, valid in enumerate(archive.valid):
         if cancelled is not None and cancelled():
@@ -116,9 +132,10 @@ def prepare_archive(root, cancelled=None):
         archive.offsets[slot] = smooth_face_offsets(archive.offsets[slot], valid, fps,
                                                     cancelled=cancelled)
         frame = archive.neutral_frames.get(archive.ids[slot])
-        if frame is not None:
-            archive.values[slot] = relative_values(archive.values[slot], frame)
-            archive.offsets[slot] -= archive.offsets[slot, frame].copy()
+        regional = archive.regional_frames.get(archive.ids[slot], {})
+        if frame is not None or regional:
+            archive.values[slot] = apply_neutral(archive.values[slot], archive.channels, frame, regional)
+            archive.offsets[slot] = apply_offsets(archive.offsets[slot], frame, regional)
     archive.values.setflags(write=False)
     archive.offsets.setflags(write=False)
     return archive

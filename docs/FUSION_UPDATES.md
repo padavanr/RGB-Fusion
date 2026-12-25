@@ -5,7 +5,7 @@
 **Already running 5.1.5 or updating from 5.1.3?** Choose **Help → Check for updates…**.
 The same command is available in **Help → RGB Fusion updates** alongside
 the installed version and automatic update preferences. In **5.1.0–5.1.2**,
-open **Help → RGB Fusion updates → Check for updates…** to get 5.1.5.
+open **Help → RGB Fusion updates → Check for updates…** to get 5.1.6.
 
 **Looking for saved layers or props after updating?** In 5.1.3,
 **Help → Experimental → 5.1 post-processing** starts off. Enable it to
@@ -16,8 +16,8 @@ again. [Which tools are affected?](FUSION_EN.md#experimental-post-processing)
 ### Updating the original 5.0.0 archive
 
 The original Windows archive needs a one-time update. Close RGB Fusion, download
-[RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe),
-check its SHA-256 against the [5.1.5 release](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.5)
+[RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.6/RGB.Fusion.Update.exe),
+check its SHA-256 against the [5.1.6 release](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.6)
 and run it. Choose the extracted
 folder containing `RGB Fusion.exe` and `App`. Keep the original ZIP. No second
 download of the full archive is required. The initial EXE is a bootstrap and
@@ -31,7 +31,7 @@ installed, the window reports zero changes.
 
 The full ZIP button is a separate first-install option. It downloads the
 original v5.0.0 offline base. Extract it to a new folder, return to the
-update window, and select the extracted folder to finish installing 5.1.5.
+update window, and select the extracted folder to finish installing 5.1.6.
 Do not extract the base archive over a working copy.
 
 ### Automatic updates
@@ -107,7 +107,7 @@ part digests in installer/parts.sha256 together. The public ZIP and part hashes
 refer to the original base. The signed update contains the changed code. The
 full ZIP download is never invoked by --check, --apply or --after-exit.
 
-For subsequent releases, choose a numeric update ID above 5.1.5. Set `__build__` to the new application version for an ordinary release. Update `VERSION` in
+For subsequent releases, choose a numeric update ID above 5.1.6. Set `__build__` to the new application version for an ordinary release. Update `VERSION` in
 [`mocap/fusion_updates.py`](../mocap/fusion_updates.py) and `__version__` in
 [`mocap/__init__.py`](../mocap/__init__.py) together. The builder includes both.
 Align the project metadata and source manifest, keep the same public key

@@ -151,8 +151,13 @@ class FaceArchive:
                 self.identity = fingerprint(self.root, self.media, self.info, tracks, options=self.options)
                 if str(z['identity']) != self.identity and verify:
                     raise ValueError('Face tracking is out of date. Run Track Face again.')
-                self.ids = z['ids'].tolist()
-                self.channels = z['channels'].tolist()
+                ids = z['ids']
+                channels = z['channels']
+                if (ids.ndim != 1 or ids.dtype.kind not in 'iu' or not len(ids)
+                        or np.any(ids <= 0) or channels.ndim != 1 or channels.dtype.kind != 'U'):
+                    raise ValueError('Invalid face tracking data.')
+                self.ids = ids.tolist()
+                self.channels = channels.tolist()
                 self.valid, self.values, self.offsets = z['valid'], z['values'], z['offsets']
                 self.indices, self.weights = z['indices'], z['weights']
                 self.binding_type = str(z['binding_type'])
@@ -165,6 +170,16 @@ class FaceArchive:
                 or self.indices.shape != (len(POINTS), 3) or self.weights.shape != self.indices.shape
                 or self.channels != CHANNELS):
             raise ValueError('Invalid face tracking data.')
+        # Shape checks alone allow a damaged archive to enter the cache, raw
+        # playback and CSV/FBX export. Reject it, never invent a replacement
+        # curve or reinterpret a NaN as a tracked sample.
+        if (self.valid.dtype.kind not in 'biu' or not np.isin(self.valid, (0, 1)).all()
+                or self.indices.dtype.kind not in 'iu' or np.any(self.indices < 0)
+                or any(a.dtype.kind not in 'iuf' or not np.isfinite(a).all()
+                       for a in (self.values, self.offsets, self.weights))
+                or np.any(self.values < 0) or np.any(self.values > 1)):
+            raise ValueError('Invalid face tracking data. Run Track Face again.')
+        self.valid = self.valid.astype(bool, copy=False)
         self.index = {person: slot for slot, person in enumerate(self.ids)}
         self.held = np.array([last_success(v) for v in self.valid])
 

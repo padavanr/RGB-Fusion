@@ -131,6 +131,92 @@ def publish_output(source, target, *, replace=True):
         source.unlink()
 
 
+def publish_output_batch(rows):
+    """Publish fully staged source motion files as one recoverable batch.
+
+    Existing destinations are backed up in their own directory *before* any
+    replacement. Prefer hardlinks (no second large export on NTFS); otherwise
+    copy only the old destination, never the source motion. A failed
+    replacement restores earlier destinations or reports retained backups.
+    This does not claim atomic visibility across directories or recovery
+    from forced process termination.
+    """
+    import os
+    import shutil
+    import stat
+    import uuid
+    import warnings
+    rows=[(Path(source),Path(target),replace) for source,target,replace in rows]
+    if len(rows)<=1:
+        for source,target,replace in rows:publish_output(source,target,replace=replace)
+        return
+    if len({target.resolve() for _,target,_ in rows})!=len(rows):
+        raise ValueError('Duplicate export destination.')
+    def identity(path):
+        value=path.lstat()
+        return value.st_dev,value.st_ino,value.st_size,value.st_mtime_ns,stat.S_IFMT(value.st_mode)
+    def present(path):
+        try:return identity(path)
+        except FileNotFoundError:return None
+    backups={}
+    before={}
+    published=[]
+    recovery=[]
+    keep=set()
+    try:
+        # Prepare rollback data for every existing replaceable destination.
+        # Abort before publishing if even one cannot be protected.
+        for _,target,replace in rows:
+            old=present(target);before[target]=old
+            if old is None:continue
+            if not replace:raise FileExistsError('Export destination already exists: '+str(target))
+            if old[-1]!=stat.S_IFREG:
+                raise ValueError('Choose a regular file as the export destination: '+str(target))
+            backup=target.with_name('.rgbmocap-export-'+uuid.uuid4().hex+'.backup')
+            try:
+                os.link(target,backup,follow_symlinks=False)
+            except FileExistsError:raise
+            except OSError:
+                with backup.open('xb') as dst:
+                    backups[target]=backup
+                    with target.open('rb') as src:shutil.copyfileobj(src,dst,4*1024**2)
+                shutil.copystat(target,backup,follow_symlinks=False)
+            else:backups[target]=backup
+            if present(target)!=old:
+                raise OSError('Export destination changed while preparing the batch: '+str(target))
+        for source,target,_ in rows:
+            old=before[target]
+            if present(target)!=old:
+                raise OSError('Export destination changed during the batch: '+str(target))
+            # New paths must remain no-replace even if a dialog accepted
+            # replacement of some of the other old destinations.
+            after=identity(source)
+            publish_output(source,target,replace=old is not None)
+            published.append((target,after))
+    except Exception as error:
+        for target,after in reversed(published):
+            backup=backups.get(target)
+            try:
+                # A concurrent external writer wins; never undo their data.
+                if present(target)!=after:raise OSError('Export destination changed after publication.')
+                if backup is None:target.unlink()
+                else:os.replace(backup,target)
+            except OSError:
+                if backup is not None:keep.add(backup)
+                recovery.append(str(backup if backup is not None else target))
+        if recovery:
+            raise OSError('Could not roll back every export. Recovery files or affected paths: '+', '.join(recovery)+'; original error: '+str(error)) from error
+        raise
+    finally:
+        for backup in backups.values():
+            if backup in keep:continue
+            try:backup.unlink(missing_ok=True)
+            except OSError as error:
+                # Committed outputs are usable even if an antivirus briefly
+                # prevents removal of an old recovery copy.
+                warnings.warn('Could not remove export recovery copy '+str(backup)+': '+str(error))
+
+
 
 def sam31_arguments(prompt, time, points):
     import json

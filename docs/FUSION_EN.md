@@ -148,6 +148,8 @@ For a new take, **Pulse** checks for wrist and body jitter. Fusion checks foot s
 
 ### Custom FBX
 
+**CC4:** a compatible original FBX can be imported with **Choose character**. Keep the matching original CC Expression JSON beside it for validated native jaw/eye animation; existing saved characters keep their previous mode. Use the shape-only compatibility option in Advanced Character Import if needed.
+
 **Choose character** supports direct FBX import of compatible UE4 Mannequin and UE5 Manny/Quinn skeletons as well as Mixamo. For unusual rigs or ambiguous bone names, use Easy Mode below and check the mapping.
 
 Open **Mannequins → Easy Mode** for a skinned FBX with one armature. Automatic mapping recognizes common UE, Mixamo, Character Creator / iClone and Unity / Godot / VRM Humanoid bone names. These profiles match bones in the character you provide.

@@ -67,6 +67,26 @@ def preview_face_weights(project, folder):
             return (path,)
     except (OSError, ValueError, KeyError, TypeError, BadZipFile, EOFError) as error:
         report(f'Face preview unavailable: {error}')
+    try:
+        # A supported relative-morph rig may be retargeted before Track Face.
+        # Save its static binding once with neutral weights, so a later capture
+        # can animate the same body take without retargeting the body again.
+        from ..face_data import CHANNELS, manifest
+        from ..face_rig import auto_profile
+        import numpy as np
+        info = json.loads((folder/'import.json').read_text(encoding='utf8'))
+        kind = info['kind']
+        if kind != 'pmx':
+            rig = json.loads((folder/(kind+'-rig.json')).read_text(encoding='utf8'))
+            if auto_profile(rig.get('face_morphs', ()))['bindings']:
+                frames = int(manifest(project)['frames'])
+                if 0 < frames <= (16 * 1024**2) // (4 * len(CHANNELS)):
+                    path = folder / 'face-preview-weights.npz'
+                    np.savez(io_path(path), channels=np.asarray(CHANNELS),
+                             weights=np.zeros((frames,len(CHANNELS)),dtype=np.float32))
+                    return (path,)
+    except (OSError, ValueError, KeyError, TypeError, BadZipFile, EOFError) as error:
+        report(f'Face preview unavailable: {error}')
     return ()
 
 
@@ -188,6 +208,13 @@ def export_takes(job, out):
     targets = [Path(io_path(file)) for file in files]
     if len(takes) != len(targets) or len(set(targets)) != len(targets):
         raise ValueError('Character export requires a distinct output file for each take.')
+    if baked_format == 'fbx' and job.get('animation'):
+        for take in takes:
+            if not take.get('folder'):
+                continue
+            record=Path(job['animation'])/take['folder']/'import.json'
+            if record.is_file() and 'cc_native_face' in json.loads(record.read_text(encoding='utf8')) and job.get('smooth_face') is not True:
+                raise ValueError('Experimental native CC export uses the same smoothed canonical face track as preview.')
     weights = [
         face_weights(take, out / f'face-{i}.npz', job.get('smooth_face', False))
         for i, take in enumerate(takes)
@@ -236,15 +263,23 @@ def main(args):
         invoke('inspect_fbx',out,job['file'])
         result=dict(parents=json.loads((out/'bones.json').read_text(encoding='utf8')))
     elif job['mode']=='import':
+        for option in ('cc_native_face','cc_auto_native'):
+            if option in job and type(job[option]) is not bool:
+                raise ValueError('Invalid native CC face selection.')
+        explicit=job.get('cc_native_face') is True
+        automatic=job.get('cc_auto_native') is True
+        if automatic and (explicit or 'mapping' in job or job.get('preset')):
+            raise ValueError('Automatic native CC requires an ordinary direct FBX import.')
+        native=('--cc-native-face',) if explicit else (('--cc-auto-native-face',) if automatic else ())
         if job.get('preset'):
             if job['preset'] not in ('ue4','manny','quinn','mixamo'):
                 raise ValueError('Unknown preset')
-            invoke('import',out,job['file'],'preset',job['preset'])
+            invoke('import',out,job['file'],'preset',job['preset'],*native)
         elif 'mapping' in job:
             atomic_json(out/'mapping.json',job['mapping'])
-            invoke('import',out,job['file'],'custom')
+            invoke('import',out,job['file'],'custom',*native)
         else:
-            invoke('import',out,job['file'])
+            invoke('import',out,job['file'],*native)
         result=json.loads((out/'import.json').read_text(encoding='utf8'))
     elif job['mode']=='export':
         export_takes(job, out)
@@ -253,7 +288,10 @@ def main(args):
             rows=[(dict(project=take['source'],target=target,rig_name=job['source_name'],
                         face_format=job.get('face_format','txt'),smooth_face=job.get('smooth_face',False)),None,False)
                   for take,target in zip(job['takes'],job['files']) if take.get('source')]
-            publish(rows,lambda _event,message:report(message))
+            # Face sidecars also report face_output/face_error metadata. A
+            # completed FBX must not become a failed worker because a status
+            # callback rejected an otherwise valid publication.
+            publish(rows,lambda _event, **info: report(info.get('message') or info.get('face_error') or 'Face export status'))
         result=dict(files=job['files'])
     else:
         from .source import prepare,stamp

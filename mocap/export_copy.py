@@ -102,9 +102,9 @@ def run(request,emit=lambda *a,**k:None):
         for project,kind,source,paths,stamps,scene in committed:
             if scene is not None and context(scene['root'],project)!=scene:raise ValueError('Scene placement changed during export. Retry.')
             if selected_export(project,kind)!=source or [file_stat(path) for path in paths]!=stamps:raise ValueError('Target result changed during export. Retry.')
-        from .workflow_jobs import publish_output
-        for (temporary, target), row in zip(staged, rows):
-            publish_output(temporary, target, replace=row.get('replace_existing', True))
+        from .workflow_jobs import publish_output_batch
+        publish_output_batch((temporary,target,row.get('replace_existing',True))
+                             for (temporary,target),row in zip(staged,rows))
         return len(staged)
     finally:
         for temporary,*_ in staged:temporary.unlink(missing_ok=True)

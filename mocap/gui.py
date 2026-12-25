@@ -1118,6 +1118,9 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
     def video_ready(self, info):
         if self.mamma_video_ready(info):return
         self.video_readable = True
+        if not self.busy and self.status.text()==getattr(self,'_video_preview_error_status',None):
+            self.status.setText(localized('Video ready.','Видео готово.'))
+        self._video_preview_error_status=None
         self.slider.set_media(self.info["fps"] if self.info else info["fps"])
         if self.project is None and not self._workspace_video_reference:
             self.info = info
@@ -1139,7 +1142,8 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
     def video_failed(self, message):
         self.video_readable = False
         self.stop_playback()
-        self.status.setText("Video preview: " + message)
+        self._video_preview_error_status=localized('Video preview: ', 'Предпросмотр видео: ') + message
+        self.status.setText(self._video_preview_error_status)
         self.update_readiness()
 
     def choose_project(self):
@@ -2199,7 +2203,7 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             self.character_refresh_queue=[]
             self._capture_characters=None
             self._retarget_after_face=None
-            self.task_timer.stop();self.task_state.active=False;self.task_info.setText('Failed to start')
+            self.task_timer.stop();self.task_state.active=False;self.task_info.setText(localized('Failed to start','Не удалось запустить'))
             self.guard_timer.stop()
             self.processing_guard = None
             if self.process is not None:
@@ -2211,9 +2215,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             self.cleanup_project_save()
             self.failed = True
             self.busy = False
+            self.progress.setRange(0,100);self.progress.setValue(0)
             self.finish_single_tracking()
             self.finish_people_jobs()
-            self.status.setText("Cannot start the processing engine. Check the app installation.")
+            self.status.setText(localized("Cannot start the processing engine. Check the app installation.", "Не удалось запустить движок обработки. Проверьте установку приложения."))
             self.update_readiness()
 
     def cancel_job(self):

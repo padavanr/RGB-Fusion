@@ -1,6 +1,6 @@
 """Imported targets are distinct from source people and extraction selections."""
 from .language import localized, tr
-import json,os,sys,time,uuid,shutil,codecs
+import json,os,sys,time,uuid,shutil,codecs,math
 from pathlib import Path
 import numpy as np
 from PySide6.QtCore import Qt,QProcess,QTimer,QProcessEnvironment
@@ -9,6 +9,30 @@ from .paths import ROOT,HOME
 from .storage import atomic_json
 from .character_data import CharacterLoader
 from .fusion_experimental import enabled
+
+def native_cc_candidate(filename):
+    """Offer the experimental route only for an apparent original CC4 export.
+
+    This is a UI hint; the import worker independently validates the exact FBX,
+    sidecar, raw geometry, skin and authored bone offsets before creating assets.
+    """
+    from .retarget.cc_jaw_morphs import MAX_JSON, _unique_pairs, _bad_constant
+    try:
+        f=Path(filename); sidecar=f.with_suffix('.json')
+        if (f.suffix.lower()!='.fbx' or not sidecar.is_file() or sidecar.is_symlink()
+                or sidecar.resolve().parent!=f.resolve().parent):
+            return False
+        with sidecar.open('rb') as stream:
+            raw=stream.read(MAX_JSON+1)
+        if len(raw)>MAX_JSON:
+            return False
+        unit=json.loads(raw.decode('utf-8-sig'),object_pairs_hook=_unique_pairs,parse_constant=_bad_constant)
+        entry=unit[f.stem]['Object'][f.stem]
+        return (entry['Generation']=='RL_CC3_Plus' and entry['ExpressionSet'] in ('3','4')
+                and isinstance(entry['Expression'],dict) and isinstance(entry['Meshes'],dict))
+    except (OSError,ValueError,TypeError,KeyError,RecursionError):
+        return False
+
 
 class CharacterWorkspace:
     def init_characters(self):
@@ -229,14 +253,43 @@ class CharacterWorkspace:
         self.start_character_job(dict(mode='inspect_fbx',file=name,output=str(self.character_path(ident+'/scan')),id=ident))
 
     def choose_character(self):
-        if self.busy:return
+        # One file selection; exact original CC4 + matching sidecar gets the
+        # real jaw/eye bones automatically. Only the Blender worker can decide.
+        self._choose_character(face_mode='auto')
+
+    def choose_native_character(self):
+        """One-shot explicit native request; fail clearly instead of fallback."""
+        self._choose_character(face_mode='native')
+
+    def choose_shape_character(self):
+        """One-shot compatibility import for custom face mapping."""
+        self._choose_character(face_mode='shapes')
+
+    def _choose_character(self, *, face_mode):
+        if self.busy or self.contact_saving:return
         self.sync_characters()
+        if self.busy:return
         if len(self.characters)>=8:
-            QMessageBox.information(self,'Import Character','Up to 8 characters are supported per project.');return
-        name,_=QFileDialog.getOpenFileName(self,'Import Character','','Humanoid characters (*.fbx *.vrm *.pmx)')
-        if not name:return
+            QMessageBox.information(self,localized('Import Character','Импорт персонажа'),
+                localized('Up to 8 characters are supported per project.','До 8 персонажей на проект.'));return
+        if face_mode not in ('auto','native','shapes'):raise ValueError('Invalid face import mode')
+        title={
+            'auto': localized('Import Character','Импорт персонажа'),
+            'native': localized('Native CC4 face','Нативная мимика CC4'),
+            'shapes': localized('CC4 shape-only compatibility','CC4: совместимые шейпы')
+        }[face_mode]
+        name,_=QFileDialog.getOpenFileName(self,title,'','Humanoid characters (*.fbx *.vrm *.pmx)' if face_mode=='auto' else 'FBX (*.fbx)')
+        if not name or self.busy or self.contact_saving:return
+        candidate=native_cc_candidate(name)
+        if face_mode=='native' and not candidate:
+            self.status.setText(localized(
+                'Native CC4 needs an original FBX and its matching Expression JSON. Use ordinary Import Character instead.',
+                'Для нативной мимики нужен исходный FBX CC4 и соответствующий Expression JSON. Используйте обычный импорт персонажа.'))
+            return
+        request = ({'cc_native_face':True} if face_mode=='native' else
+                   {'cc_auto_native':True} if face_mode=='auto' and candidate else {})
         ident=uuid.uuid4().hex
-        self.start_character_job(dict(mode='import',file=name,output=str(self.character_path(ident+'/asset')),id=ident))
+        self.start_character_job(dict(mode='import',file=name,output=str(self.character_path(ident+'/asset')),id=ident,**request))
 
     def character_sources(self, *, checked_only=False):
         from .motion_tools import result_is_current
@@ -400,12 +453,81 @@ class CharacterWorkspace:
         self.status.setText((label+' · ' if label else '')+self.character_line)
         self.task_info.setText(f'Character · {time.monotonic()-self.character_started:.0f}s elapsed')
 
+    def _read_character_completion(self,complete,job):
+        # A process can exit successfully with an incomplete/corrupt receipt.
+        # Validate before saving characters or adopting any output.
+        result=json.loads(complete.read_text(encoding='utf8'))
+        if not isinstance(result,dict):
+            raise ValueError('Invalid character completion receipt.')
+        seconds=result.get('seconds')
+        if type(seconds) not in (int,float) or not math.isfinite(seconds) or seconds<0:
+            raise ValueError('Invalid character completion duration.')
+        mode=job['mode']
+        if mode=='adopt':
+            rows=result.get('characters')
+            if not isinstance(rows,list) or any(
+                    not isinstance(c,dict)
+                    or not all(isinstance(c.get(k),str) and c[k] for k in ('id','name','kind','asset'))
+                    for c in rows):
+                raise ValueError('Invalid adopted character list.')
+            ids=[c['id'] for c in rows]
+            if len(set(ids))!=len(ids) or set(ids)&{c['id'] for c in self.characters}:
+                raise ValueError('Duplicate adopted character identifier.')
+            if job.get('selected') and job['selected'] not in ids:
+                raise ValueError('Selected character is missing from the completion receipt.')
+            for c in rows:self.character_path(c['asset'])
+        elif mode=='import':
+            if not isinstance(result.get('kind'),str) or not result['kind']:
+                raise ValueError('Missing imported character kind.')
+            for key in ('cc_native_face','cc_expression_bake'):
+                if key in result and not isinstance(result[key],dict):
+                    raise ValueError('Invalid CC import receipt.')
+        elif mode=='inspect_fbx':
+            if not isinstance(result.get('parents'),dict):
+                raise ValueError('Invalid FBX inspection receipt.')
+        elif mode=='retarget':
+            takes=result.get('takes')
+            if (not isinstance(takes,list) or not takes or
+                    not all(isinstance(t,dict) and {'folder','start','frames','fps','source'}<=t.keys() for t in takes)
+                    or not isinstance(result.get('source_name'),str) or not isinstance(result.get('result'),str)):
+                raise ValueError('Incomplete character retarget receipt.')
+            if not any(c['id']==job['id'] for c in self.characters):
+                raise ValueError('The retargeted character is no longer available.')
+        return result
+
     def character_finished(self,code,*args):
+        process=self.character_process
+        if process is None:return
+        try:
+            self._finish_character_job(code,*args)
+        except Exception as error:
+            # Do not let a failed completion signal strand disabled controls.
+            # If a successful completion already started another worker, keep
+            # that worker alive instead of claiming the new job is finished.
+            detail='Character completion: '+str(error)
+            self.log.append(detail)
+            if self.character_process is not None and self.character_process is not process:
+                return
+            if self.process is not None:return
+            if self.character_process is process:
+                self.character_process=None
+                process.deleteLater()
+            self.character_refresh_queue=[]
+            self.character_timer.stop()
+            self.busy=False
+            self.task_info.clear()
+            self.progress.setRange(0,100);self.progress.setValue(0)
+            self.status.setText(localized('Character processing failed. See Console.',
+                                          'Ошибка обработки персонажа. Подробности в консоли.'))
+            self.update_readiness()
+            self.motion_view.update()
+
+    def _finish_character_job(self,code,*args):
         if self.character_process is None:return
         self.character_output(final=True);p=self.character_process;self.character_process=None;p.deleteLater();self.character_timer.stop();self.busy=False
         job=self.character_job;complete=Path(job['output'])/'complete.json'
         if code==0 and complete.is_file() and not self.character_cancelled:
-            result=json.loads(complete.read_text(encoding='utf8'))
+            result=self._read_character_completion(complete,job)
             mode=job['mode']
             if mode=='layer_anchors':
                 self.task_info.clear()
@@ -423,11 +545,13 @@ class CharacterWorkspace:
                 self.task_info.clear()
                 self.progress.setRange(0,100);self.progress.setValue(0)
                 self.update_readiness()
-                dialog=EasyDialog(result['parents'],self.character_sources(),self)
+                native_options = {'native_available':True} if native_cc_candidate(job['file']) else {}
+                dialog=EasyDialog(result['parents'],self.character_sources(),self,**native_options)
                 if dialog.exec():
+                    request = {'cc_native_face':True} if getattr(dialog,'native_face',None) is not None and dialog.native_face.isChecked() else ({'cc_native_hint':True} if native_options else {})
                     self.start_character_job(dict(mode='import',file=job['file'],id=job['id'],
                         output=str(self.character_path(job['id']+'/asset')),mapping=dialog.chosen,
-                        easy_source=dialog.source.currentData()))
+                        easy_source=dialog.source.currentData(),**request))
                 else:self.status.setText(localized('Easy Mode · Cancelled','Сопоставление костей отменено'))
                 dialog.deleteLater()
                 return
@@ -459,6 +583,22 @@ class CharacterWorkspace:
                 self.status.setText(localized('FBX files saved in ', 'Файлы FBX сохранены в ') + job['directory'])
             elif saved:self.status.setText(f'Character ready · {result["seconds"]:.1f}s')
             else:self.character_refresh_queue=[]
+            if saved and mode=='import' and job.get('cc_auto_native') is True:
+                if result.get('cc_native_face',{}).get('status')=='ready':
+                    hint=localized(
+                        'CC4: original jaw/eye bones and corrective shapes imported.',
+                        'CC4: импортированы исходные кости челюсти и глаз и корректирующие шейпы.')
+                else:
+                    hint=localized(
+                        'CC4: imported in compatible shape mode. See Console for native validation details.',
+                        'CC4: импортирован в режиме совместимых шейпов. Подробности проверки нативной мимики в консоли.')
+                self.status.setText(hint);self.log.append(hint)
+            if (saved and mode=='import' and job.get('cc_native_hint') is True
+                    and result.get('cc_expression_bake',{}).get('status')=='applied'):
+                hint=localized(
+                    'CC4: standard face imported. To try native jaw and eye bones, use File → Advanced Character Import.',
+                    'CC4: стандартная мимика импортирована. Нативные кости челюсти и глаз: Файл → Расширенный импорт персонажа.')
+                self.status.setText(hint);self.log.append(hint)
             if saved and mode=='adopt':
                 ident=job.get('selected')
                 if not ident:
@@ -485,19 +625,48 @@ class CharacterWorkspace:
                 return
         else:
             self.character_refresh_queue=[]
-            self.status.setText('Character job cancelled.' if self.character_cancelled else 'Character processing failed. See Console.')
+            self.status.setText(localized('Character job cancelled.', 'Обработка персонажа отменена.')
+                                if self.character_cancelled else
+                                localized('Character processing failed. See Console.', 'Ошибка обработки персонажа. Подробности в консоли.'))
             self.log.append(self.character_buffer);self.progress.setRange(0,100);self.progress.setValue(0)
         self.task_info.setText('');self.update_readiness();self.motion_view.update()
         if job.get('refresh_label'):
             self.next_character_refresh()
 
     def cancel_character(self):
+        from shiboken6 import isValid
         p=self.character_process
-        if not p:return
-        self.character_cancelled=True;self.character_line='Cancelling character job...'
-        helper=QProcess(self);self._character_killer=helper
-        helper.start('taskkill',['/PID',str(p.processId()),'/T','/F'])
-        helper.finished.connect(helper.deleteLater)
+        if not p or self.character_cancelled:return
+        self.character_cancelled=True
+        self.character_line=localized('Cancelling character job...', 'Отмена обработки персонажа…')
+        self.cancel_button.setEnabled(False)
+
+        def stop_started():
+            if self.character_process is not p or not isValid(p):return
+            if not p.processId():
+                return
+            if os.name!='nt':
+                p.kill()
+                return
+            helper=QProcess(self);self._character_killer=helper
+            def fallback(error):
+                if error==QProcess.FailedToStart:
+                    if self.character_process is p and isValid(p):p.kill()
+                    if getattr(self,'_character_killer',None) is helper:self._character_killer=None
+                    if isValid(helper):helper.deleteLater()
+            def done(code,_):
+                if code and self.character_process is p and isValid(p):p.kill()
+                if getattr(self,'_character_killer',None) is helper:self._character_killer=None
+                if isValid(helper):helper.deleteLater()
+            helper.errorOccurred.connect(fallback)
+            helper.finished.connect(done)
+            helper.start('taskkill.exe',['/PID',str(p.processId()),'/T','/F'])
+
+        # Cancel can be pressed before QProcess has acquired its actual PID.
+        if p.processId():
+            stop_started()
+        elif p.state()!=QProcess.NotRunning:
+            p.started.connect(stop_started)
 
     def request_character(self,c):
         path=self.character_path(c['asset']);self.character_loader.request(path)
@@ -524,7 +693,7 @@ class CharacterWorkspace:
             if only and c['id']!=only:continue
             if not only and self.solo_mannequin.isChecked():continue
             if not c.get('visible',True):continue
-            path=self.character_path(c['asset']);frame=0;transform=None
+            path=self.character_path(c['asset']);frame=0;transform=None;take=None
             if c.get('takes'):
                 starts=c.setdefault('_starts',[t['start'] for t in c['takes']])
                 i=bisect_right(starts,time_)-1
@@ -549,4 +718,17 @@ class CharacterWorkspace:
                 if data['asset'].get('layers'):
                     from .retarget.animation_layers import preview_frame
                     matrix=preview_frame(matrix,frame,*data['asset']['layers'])
+                # A draw packet gets the current face weights without changing
+                # the shared loader asset, saved animation, or body palette.
+                if take is not None or 'cc_native_preview' in data['asset']:
+                    data = self.character_face_draw(c, take, data, frame)
+                native = data['asset'].get('cc_native_preview')
+                if native is not None:
+                    from .retarget.cc_native import sample_native
+                    from .retarget.face_preview import patch_native_palette
+                    if take is not None and self.track_face.isChecked():
+                        samples = sample_native(native['plan'], dict(zip(
+                            data['asset']['face_native_channels'], data['native_face_row'])))
+                        matrix = patch_native_palette(matrix, native['descriptor'], samples)
+                    # Off/rest keeps the body-only palette and neutral raw shapes.
                 yield c,data,matrix,frame,transform

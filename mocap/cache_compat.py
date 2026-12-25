@@ -74,6 +74,13 @@ def code_stats_current(record):
         except OSError:
             return False
         if stamp==old_stat:continue
-        approved=COMPATIBLE_CODE.get(name,{}).get(record.get('code',{}).get(name))
-        if approved is None or _digest(path,tuple(stamp))!=approved:return False
+        original=record.get('code',{}).get(name)
+        # Reinstalling, extracting, or copying the same source can change its
+        # filesystem timestamp. The committed content hash remains authoritative.
+        # Only exact source or a reviewed compatibility pair may reuse a preview.
+        if original is None:return False
+        digest=_digest(path,tuple(stamp))
+        if digest==original:continue
+        approved=COMPATIBLE_CODE.get(name,{}).get(original)
+        if approved is None or digest!=approved:return False
     return True

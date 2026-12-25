@@ -9,24 +9,77 @@ from .motion_fps import DEFAULT, ORIGINAL, saved_mode
 VERSION = 2
 
 
+
+def _finite_view_number(value, name):
+    from math import isfinite
+    try:
+        if type(value) in (int,float) and isfinite(value):return float(value)
+    except OverflowError:
+        pass
+    raise ValueError('Invalid saved workspace '+name)
+
+
+def validated_camera(camera):
+    # Only the fields written by workspace_view are allowed to affect the
+    # actual viewport. Unknown future metadata must never overwrite methods,
+    # Qt state or renderer internals via setattr.
+    if camera is None:return {}
+    if not isinstance(camera,dict):raise ValueError('Invalid saved workspace camera.')
+    result={}
+    for key in ('yaw','pitch','distance'):
+        if key in camera:
+            value=_finite_view_number(camera[key], 'camera '+key)
+            if key=='distance' and value<=0:raise ValueError('Invalid saved workspace camera distance.')
+            result[key]=value
+    for key in ('pan','scene_center','target'):
+        if key in camera:
+            value=camera[key]
+            if not isinstance(value,(list,tuple)) or len(value)!=3:
+                raise ValueError('Invalid saved workspace camera '+key)
+            result[key]=[_finite_view_number(x,'camera '+key) for x in value]
+    return result
+
+
+def validated_view(view):
+    # Validate all values before any current editor association is modified.
+    if not isinstance(view,dict):raise ValueError('Invalid saved workspace view.')
+    if 'source_time' in view:_finite_view_number(view['source_time'],'time')
+    times=view.get('trim_time')
+    if times is not None and times != []:
+        if not isinstance(times,(list,tuple)) or len(times)!=2:
+            raise ValueError('Invalid saved workspace trim.')
+        first,last=(_finite_view_number(x,'trim') for x in times)
+        if last<=first:raise ValueError('Invalid saved workspace trim.')
+    validated_camera(view.get('camera'))
+    return view
+
 def read(root):
     value=json.loads((Path(root)/'project.json').read_text(encoding='utf-8'))
-    if value.get('workspace_version')!=VERSION:
+    if not isinstance(value,dict) or value.get('workspace_version')!=VERSION:
         raise ValueError('This is not a model-folder project. Create a new project from the video.')
+    if type(value.get('active_model')) is not str:raise ValueError('Invalid saved workspace active model.')
     require_supported_tool(value['active_model'])
-    for model in value.get('models',{}):require_supported_tool(model)
+    models=value.get('models',{})
+    if not isinstance(models,dict):raise ValueError('Invalid saved workspace models.')
+    validated_view(value.get('view',{}))
+    for model,entry in models.items():
+        require_supported_tool(model)
+        if not isinstance(entry,dict):raise ValueError('Invalid saved workspace model.')
+        validated_view(entry.get('view',{}))
     return value
 
 
 def is_workspace(project):
     try:
-        return json.loads((Path(project)/'project.json').read_text(encoding='utf-8')).get('workspace_version')==VERSION
+        value=json.loads((Path(project)/'project.json').read_text(encoding='utf-8'))
+        return isinstance(value,dict) and value.get('workspace_version')==VERSION
     except (OSError,ValueError):return False
 
 
 def root_for(project,state=None):
     project=Path(project).resolve()
     state=state if state is not None else json.loads((project/'project.json').read_text(encoding='utf-8'))
+    if not isinstance(state,dict):raise ValueError('Invalid project manifest.')
     if state.get('workspace_version')==VERSION:
         read(project)
         return project

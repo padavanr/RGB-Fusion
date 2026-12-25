@@ -5,21 +5,37 @@ from contextlib import ExitStack
 from pathlib import Path
 from time import monotonic
 
-from .face_data import CAPTURE_OPTIONS, CHANNELS, FaceArchive, POINT_INDEX, POINTS, capture_inputs, face_options, fingerprint, saved_options, save_options, write
+from .face_data import CAPTURE_OPTIONS, CHANNELS, FILE, FaceArchive, POINT_INDEX, POINTS, capture_inputs, face_options, fingerprint, saved_options, save_options, write
 
 # Sensitive Detection: small or turned faces often score under MediaPipe's 0.5
 # default. Identity is still checked against the person's track.
 SENSITIVE = dict(min_face_detection_confidence=.1, min_face_presence_confidence=.1, min_tracking_confidence=.1)
+# Keep the old archive schema and selected neutral frame usable. Explicit Track
+# Face re-runs old captures once; simply opening a saved take does not erase it.
+CAPTURE_RECIPE = 'single-portrait-v4'
 
 
 def crop(image, box, cv2, np):
     if box is None:
         return image, (0,0,image.shape[1],image.shape[0])
     x1,y1,x2,y2 = box
+    h,w = image.shape[:2]
+    # A finite rectangle can still be damaged. Reject impossible search crops
+    # before passing dimensions/padding to OpenCV or casting huge coordinates.
+    limits = np.asarray(box,dtype=np.float64)
+    width64,height64 = limits[2:]-limits[:2]
+    if not np.isfinite(limits).all() or not (width64>0 and height64>0):
+        return None, None
+    if .44*height64>max(64,2*max(h,w)):
+        return None, None
     height = y2-y1
     side = round(max(64, .44*height, min(.9*(x2-x1), .59*height)))
-    left,top = np.rint(np.array(((x1+x2)/2,y1+.132*height))-side/2).astype(int)
-    h,w = image.shape[:2]
+    if side>max(64,2*max(h,w)):
+        return None, None
+    origin = np.rint(np.array(((x1+x2)/2,y1+.132*height))-side/2)
+    if not np.isfinite(origin).all() or any(origin<=[-side,-side]) or any(origin>=[w,h]):
+        return None, None
+    left,top = origin.astype(int)
     a,b,c,d = max(0,left),max(0,top),min(w,left+side),min(h,top+side)
     if c<=a or d<=b:
         return None, None
@@ -27,7 +43,7 @@ def crop(image, box, cv2, np):
     return patch, (left,top,side,side)
 
 
-def read_face(patch, placement, detect, mp, cv2, np):
+def read_face(patch, placement, detect, mp, cv2, np, *, single=False):
     if patch is None:
         return None
     ratio=384/max(patch.shape[:2])
@@ -36,11 +52,111 @@ def read_face(patch, placement, detect, mp, cv2, np):
     result=detect(mp.Image(image_format=mp.ImageFormat.SRGB,data=rgb))
     if not result.face_landmarks or not result.face_blendshapes:
         return None
+    if single and (len(result.face_landmarks) != 1 or len(result.face_blendshapes) != 1):
+        return None
     raw=np.asarray([(p.x,p.y,p.z) for p in result.face_landmarks[0]],dtype=np.float32)
     if raw.shape!=(478,3) or not np.isfinite(raw).all():
         return None
     x,y,w,h=placement
     return raw*[w,h,w]+[x,y,0], result.face_blendshapes[0]
+
+
+def portrait_geometry(raw, image, own, previous, np):
+    """Accept only a large, complete face of the single selected performer.
+
+    The body-box nose test models a full-body person (nose near the top); a
+    portrait can put the nose in the middle of the box and span its whole
+    height. This separate gate does NOT relax the ordinary multi-person test.
+    """
+    h,w=image.shape[:2]
+    face=raw[:468,:2]
+    lo,hi=face.min(0),face.max(0)
+    width,height=hi-lo
+    short=min(w,h)
+    if min(width,height)<.32*short:
+        return False
+    if any(lo<[-.02*w,-.02*h]) or any(hi>[1.02*w,1.02*h]):
+        return False
+    eye_width=np.linalg.norm(raw[33,:2]-raw[263,:2])
+    if not .30*width<=eye_width<=.85*width:
+        return False
+    nose=raw[1,:2]
+    if own is not None:
+        a,b,c,d=own
+        dw,dh=c-a,d-b
+        if dw<=0 or dh<=0 or height<.32*dh:
+            return False
+        # The full face and its nose must actually belong to the saved crop.
+        margin=np.array([.08*dw,.08*dh])
+        if any(nose<own[:2]-margin) or any(nose>own[2:]+margin):
+            return False
+        overlap=np.prod(np.maximum(0,np.minimum(hi,own[2:]+margin)-np.maximum(lo,own[:2]-margin)))
+        if overlap<.85*width*height:
+            return False
+    elif previous is not None:
+        center,size=previous
+        if np.linalg.norm(nose-center)>max(55,1.3*size):
+            return False
+    return True
+
+
+class PortraitTracker:
+    """Full-frame coordinates stay stable in their own VIDEO tracker.
+
+    One strict independent IMAGE scout (up to two faces) confirms the large
+    visible face before accepting a VIDEO sample. Full-body clips are probed
+    only periodically; the ordinary crop tracker is never called twice at the
+    same timestamp or reused with a different coordinate system.
+    """
+    def __init__(self, stream, scout):
+        self.stream,self.scout=stream,scout
+        self.active=False
+        self.ambiguous=False
+
+    def read(self, image, own, previous, frame, fps, mp, cv2, np):
+        h,w=image.shape[:2]
+        if not self.active:
+            if not (own is None and self.ambiguous) and frame % max(1, round(.5*fps)):
+                return None
+            if own is not None and (own[2]-own[0]<.32*min(h,w) or own[3]-own[1]<.48*min(h,w)):
+                return None
+        place=(0,0,w,h)
+        # If an unboxed single-performer clip explicitly contains multiple
+        # detected faces, do not silently select one from the tile search.
+        # Selected people with actual tracking boxes remain unchanged.
+        def scout(rgb):
+            detected=self.scout.detect(rgb)
+            if own is None and max(len(detected.face_landmarks), len(detected.face_blendshapes))>1:
+                self.ambiguous=True
+            return detected
+
+        probe=read_face(image,place,scout,mp,cv2,np,single=True)
+        if probe is None or not portrait_geometry(probe[0],image,own,previous,np):
+            self.active=False
+            return None
+        if own is None and self.ambiguous and previous is not None:
+            center,size=previous
+            # Reacquire only near the last trusted face. A remaining bystander
+            # on the other side of a shot is not the selected performer.
+            width=np.ptp(probe[0][:468,0])
+            if (np.linalg.norm(probe[0][1,:2]-center)>max(35,.65*size)
+                    or not .70<=width/max(size,1e-8)<=1.40):
+                self.active=False
+                return None
+        timestamp=round(frame*1000/fps)
+        result=read_face(image,place,lambda rgb:self.stream.detect_for_video(rgb,timestamp),
+                         mp,cv2,np,single=True)
+        if result is None or not portrait_geometry(result[0],image,own,previous,np):
+            self.active=False
+            return None
+        # The smoothed VIDEO state must still describe the scout's detected face.
+        if np.linalg.norm(result[0][1,:2]-probe[0][1,:2])>.25*np.ptp(probe[0][:468,0]):
+            self.active=False
+            return None
+        self.active=True
+        if own is None:
+            self.ambiguous=False
+        return result
 
 
 def square_at(image, center, side, np):
@@ -141,7 +257,14 @@ def capture(project, requested, emit, *, options=None):
     chosen = saved_options(project, info) if options is None else face_options(options)
     identity = fingerprint(project,media,info,tracks,options=chosen)
     if previous is not None and previous.identity == identity and set(wanted) <= set(previous.ids):
-        return len(wanted), True
+        # Old captures remain readable. An explicit recapture uses the new
+        # algorithm, rather than silently returning the old cached coefficients.
+        try:
+            with np.load(project/FILE, allow_pickle=False) as archive:
+                if str(archive.get('capture_recipe', '')) == CAPTURE_RECIPE:
+                    return len(wanted), True
+        except (OSError,ValueError,KeyError):
+            pass
 
     count, fps = info['frames'], info['fps']
     sensitive = SENSITIVE if chosen['sensitive_detection'] else {}
@@ -184,6 +307,16 @@ def capture(project, requested, emit, *, options=None):
             still = task.FaceLandmarkerOptions(base_options=options.base_options,
                        running_mode=task.RunningMode.IMAGE,num_faces=1,output_face_blendshapes=True,**sensitive)
             scout=stack.enter_context(task.FaceLandmarker.create_from_options(still))
+        portrait=None
+        if len(actors)==1 and len(tracks)==1:
+            # No sensitive-detection override on this new route: a portrait
+            # should be supported by a confident, unique face measurement.
+            strict_video=task.FaceLandmarkerOptions(base_options=options.base_options,
+                running_mode=task.RunningMode.VIDEO,num_faces=1,output_face_blendshapes=True)
+            strict_still=task.FaceLandmarkerOptions(base_options=options.base_options,
+                running_mode=task.RunningMode.IMAGE,num_faces=2,output_face_blendshapes=True)
+            portrait=PortraitTracker(stack.enter_context(task.FaceLandmarker.create_from_options(strict_video)),
+                                     stack.enter_context(task.FaceLandmarker.create_from_options(strict_still)))
         reader=cv2.VideoCapture(str(media))
         stack.callback(reader.release)
         for frame in range(count):
@@ -198,26 +331,37 @@ def capture(project, requested, emit, *, options=None):
                     continue
                 own=available.get(actor)
                 timestamp=round(frame*1000/fps)
-                if own is None:
-                    result=find_unboxed(image,latest.get(actor),predict[slot],scout,timestamp,mp,cv2,np)
-                else:
-                    patch, placement=crop(image,own,cv2,np)
-                    result=read_face(patch,placement,lambda rgb:predict[slot].detect_for_video(rgb,timestamp),
-                                     mp,cv2,np)
+                result=portrait.read(image,own,latest.get(actor),frame,fps,mp,cv2,np) if portrait is not None else None
+                is_portrait=result is not None
+                if result is None:
+                    if own is None and portrait is not None and portrait.ambiguous:
+                        # Keep an explicit missing sample until a complete,
+                        # unique face can be confirmed. Existing smoothing/export
+                        # policy determines what the UI displays on missing frames.
+                        continue
+                    if own is None:
+                        result=find_unboxed(image,latest.get(actor),predict[slot],scout,timestamp,mp,cv2,np)
+                    else:
+                        patch, placement=crop(image,own,cv2,np)
+                        result=read_face(patch,placement,lambda rgb:predict[slot].detect_for_video(rgb,timestamp),
+                                         mp,cv2,np)
                 if result is None:
                     continue
                 raw, blendshapes=result
-                if own is None:
-                    latest[actor]=(raw[1,:2],np.ptp(raw[:468,0]))
-                if not belongs(raw[1],own,[v for k,v in available.items() if k!=actor],np):
+                if not is_portrait and not belongs(raw[1],own,[v for k,v in available.items() if k!=actor],np):
                     continue
                 scores={item.category_name:item.score for item in blendshapes}
                 neutral=scores.pop('_neutral',None)
                 scores['tongueOut']=0.
                 if neutral is None or set(scores)!=set(channels):
                     raise ValueError('Face Landmarker returned a different blendshape schema.')
+                coefficients=np.asarray([scores[name] for name in channels],dtype=np.float64)
+                if not np.isfinite(coefficients).all() or not np.isfinite(neutral):
+                    continue
+                if own is None:
+                    latest[actor]=(raw[1,:2],np.ptp(raw[:468,0]))
                 geometry[slot,frame]=raw[POINTS]
-                values[slot,frame]=np.clip([scores[name] for name in channels],0,1)
+                values[slot,frame]=np.clip(coefficients,0,1)
                 candidates[slot]=raw
             rejected=duplicates(candidates,np)
             for slot in candidates.keys()-rejected:
@@ -244,7 +388,8 @@ def capture(project, requested, emit, *, options=None):
         raise ValueError('The input or Person tracks changed during face capture.')
     write(project,identity=identity,ids=np.asarray(actors,dtype=np.int32),channels=np.asarray(channels),
           valid=valid,values=values,offsets=offsets,indices=indices,weights=weights,binding_type=binding,
-          capture_options=np.asarray([key for key in CAPTURE_OPTIONS if chosen[key]],dtype=str))
+          capture_options=np.asarray([key for key in CAPTURE_OPTIONS if chosen[key]],dtype=str),
+          capture_recipe=np.asarray(CAPTURE_RECIPE))
     return len(wanted),False
 
 

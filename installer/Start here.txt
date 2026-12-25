@@ -1,4 +1,4 @@
-RGB Fusion                                      v5.1.5
+RGB Fusion                                      v5.1.6
 Windows x64  /  NVIDIA GPU  /  OpenGL 4.3
 
 1. Extract the entire ZIP to a short path on a local drive. Keep the App

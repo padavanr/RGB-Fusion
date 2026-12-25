@@ -115,6 +115,35 @@ def set_matrix(element, matrix):
 
 
 @contextmanager
+def rest_bone_model_defaults():
+    """Write stock edit-bone defaults, not the pose at animation frame zero.
+
+    The explicit BindPose and skin links already use rest matrices. Some DCC
+    consumers also use FBX Model Lcl properties as their skeleton reference.
+    Scope the same shape-checked static Model adapter used by the traditional
+    character exporter to this UE5 export only. Do not replace the UE5
+    animation sampler: the armature object carries the stock root motion.
+    """
+    import inspect
+    from io_scene_fbx import export_fbx_bin
+
+    original = export_fbx_bin.fbx_data_object_elements
+    source = inspect.getsource(original)
+    marker = 'loc, rot, scale, matrix, matrix_rot = ob_obj.fbx_object_tx(scene_data)'
+    if source.count(marker) != 1:
+        raise RuntimeError('Unsupported Blender FBX object writer; review UE5 rest adapter.')
+    modified = source.replace(marker,
+        'loc, rot, scale, matrix, matrix_rot = ob_obj.fbx_object_tx(scene_data, rest=ob_obj.is_bone)')
+    scope = dict(original.__globals__)
+    exec(compile(modified, '<private-ue5-rest-bone-fbx-writer>', 'exec'), scope)
+    export_fbx_bin.fbx_data_object_elements = scope['fbx_data_object_elements']
+    try:
+        yield
+    finally:
+        export_fbx_bin.fbx_data_object_elements = original
+
+
+@contextmanager
 def skeleton_bind_pose():
     # Blender emits BindPose records for skinned meshes. Animation-only FBX
     # needs the same record, otherwise Blender can use its animated first pose
@@ -218,7 +247,7 @@ def export(work):
     scene.frame_set(scene.frame_start)
     progress(1, 'Writing UE5 Mannequin FBX')
     bind_context = nullcontext() if skin_label else skeleton_bind_pose()
-    with bind_context, rigid_bind_pose(with_skin=bool(skin_label)):
+    with bind_context, rigid_bind_pose(with_skin=bool(skin_label)), rest_bone_model_defaults():
         result = bpy.ops.export_scene.fbx(
             filepath=str(work / 'mannequin.fbx'), use_selection=True, object_types={'ARMATURE', 'MESH'} if skin_label else {'ARMATURE'},
             axis_forward='-Y', axis_up='Z', apply_unit_scale=True, apply_scale_options='FBX_SCALE_NONE',

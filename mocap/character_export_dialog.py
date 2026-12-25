@@ -35,6 +35,15 @@ class CharacterExportDialog(QDialog):
         self.face_profile = None
         self.face_targets = None
         self.face_kind = kind
+        self.native_face = False
+        if kind=='mixamo' and take_folder is not None:
+            from .retarget.face_preview import _native_json
+            from pathlib import Path
+            # Any native marker, including one needing repair, must not offer
+            # a conflicting custom face mapping.
+            folder=Path(take_folder)
+            self.native_face = ('cc_native_face' in _native_json(folder/'import.json')
+                                or 'cc_native_face' in _native_json(folder/'mixamo-rig.json'))
         self.setMinimumWidth(max(440,self.fontMetrics().horizontalAdvance('M')*32))
         layout=QVBoxLayout(self);form=QFormLayout();layout.addLayout(form)
         self.format=QComboBox();self.format.addItem('FBX (.fbx)','fbx')
@@ -70,6 +79,10 @@ class CharacterExportDialog(QDialog):
         self.prop_joint.setVisible(self.has_prop)
         layout.addWidget(self.prop_joint)
         self.face_export = FaceExportControls(shape_keys=True, pmx_morphs=kind=='pmx')
+        if self.native_face:
+            combo=self.face_export.format
+            combo.setItemText(combo.findData('shape_keys'),L('Native CC bones + correctives · FBX',
+                                                             'Кости CC + корректирующие шейпы · FBX'))
         self.face_export.format.activated.connect(self.face_format_chosen)
         layout.addWidget(self.face_export)
         self.map_button = QPushButton(L('Map face channels…','Сопоставить движения лица…'))
@@ -89,11 +102,16 @@ class CharacterExportDialog(QDialog):
         self.kept_choices = apply_choices(self.remembered_controls(), choices)
         self._explicit_face_format = isinstance(choices, dict) and choices.get('face_format') in (
             'txt', 'livelink_csv', 'shape_keys', 'pmx_morphs')
-        self.format.currentIndexChanged.connect(self.update_format);self.update_format()
+        self.format.currentIndexChanged.connect(self.update_format);self.sync_face();self.update_format()
 
     def sync_face(self, *_):
-        self.map_button.setVisible(self.take_folder is not None and
+        native = self.native_face and self.face_export.checkbox.isChecked() and self.face_export.format.currentData()=='shape_keys'
+        self.map_button.setVisible(not self.native_face and self.take_folder is not None and
             self.face_export.checkbox.isChecked() and self.face_export.format.currentData()=='shape_keys')
+        if self.native_face:
+            if native:
+                self.face_export.smooth.setChecked(True)
+            self.face_export.smooth.setEnabled(not native)
 
     def face_clicked(self, enabled):
         if enabled and not self._explicit_face_format and self.format.currentData()=='fbx':
@@ -111,6 +129,7 @@ class CharacterExportDialog(QDialog):
         return self.face_targets
 
     def edit_mapping(self):
+        if self.native_face:return
         from .face_rig_dialog import FaceMappingDialog
         try:
             dialog = FaceMappingDialog(*self.rig_targets(), self.face_profile, self)
@@ -127,7 +146,7 @@ class CharacterExportDialog(QDialog):
         if options['export_face'] and options['face_format']=='shape_keys' and not options['include_mesh']:
             QMessageBox.warning(self,'Export Character','Character shape keys need FBX with the character mesh.');return
         if (options['export_face'] and options['face_format']=='shape_keys' and
-                self.take_folder is not None and self.face_profile is None and self.face_kind!='pmx'):
+                not self.native_face and self.take_folder is not None and self.face_profile is None and self.face_kind!='pmx'):
             from .face_rig import auto_profile
             try:
                 profile = auto_profile(self.rig_targets()[0])
@@ -140,7 +159,9 @@ class CharacterExportDialog(QDialog):
                     'Морфы ARKit не найдены. Назначьте кости лица вручную или выберите Live Link Face CSV.'))
                 return
             self.face_profile = profile
-        try:remember(self.remembered_controls(),CHOICES,self.kept_choices)
+        try:
+            # Native's required smoothing must not overwrite remembered ordinary settings.
+            if not self.native_face:remember(self.remembered_controls(),CHOICES,self.kept_choices)
         except (OSError,ValueError) as error:
             log=getattr(self.parent(),'log',None)
             if log is not None:log.append('Cannot save export options: '+str(error))
@@ -180,6 +201,10 @@ class CharacterExportDialog(QDialog):
         elif not vmd and current == 'pmx_morphs':
             face_format.setCurrentIndex(face_format.findData('shape_keys'))
         self.note.setText('Motion only, sampled at 30 fps for the same PMX model. Select Export Face to include mapped facial expressions and eye motion.' if vmd else L('Each take is saved as a separate file.', 'Каждый дубль сохраняется отдельным файлом.'))
+        if self.native_face:
+            self.note.setText(L('Native CC: FBX with mesh uses the same smoothed source weights as preview. Original facial bones and corrective shapes remain editable. For custom face mapping use Advanced Character Import → CC4 shape-only (Compatibility).',
+                                'Нативная мимика CC: FBX с мешем использует те же сглаженные веса, что и предпросмотр. Кости лица и корректирующие шейпы остаются редактируемыми. Для своей карты мимики используйте расширенный импорт CC4: только шейпы (совместимость).'))
+        self.sync_face()
         self.layout().activate()
         self.fit_note()
         self.adjustSize()
@@ -196,8 +221,11 @@ class CharacterExportDialog(QDialog):
         options = dict(format=fmt, include_mesh=fmt=='fbx' and self.mesh.isChecked(), **self.face_export.options())
         if self.has_prop and self.prop_joint.isChecked() and fmt=='fbx':
             options['prop_joint'] = True
-        if options['export_face'] and options['face_format']=='shape_keys' and self.face_profile is not None:
-            options['face_rig'] = self.face_profile
+        if options['export_face'] and options['face_format']=='shape_keys':
+            if self.native_face:
+                options['smooth_face'] = True
+            elif self.face_profile is not None:
+                options['face_rig'] = self.face_profile
         if fmt == 'vmd':
             options['vmd_placement'] = self.vmd_placement.currentData()
             options['vmd_root_bone'] = self.vmd_root_bone.currentData()

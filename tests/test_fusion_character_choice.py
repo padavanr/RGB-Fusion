@@ -54,6 +54,16 @@ class CharacterChoiceTest(unittest.TestCase):
         w.start_character_job.reset_mock()
         w.character_finished(0)
 
+    def finish_retarget(self, job):
+        # The request carries source projects, whereas the real worker's
+        # successful result carries completed take locations and timing.
+        # Keep this synthetic completion consistent with worker.main.
+        completed = [dict(folder=f'take-{i}', start=float(take.get('start', 0.)),
+                          frames=2, fps=25., transform=take.get('transform'),
+                          source=take['project'])
+                     for i, take in enumerate(job['takes'])]
+        self.finish_character(job, takes=completed, source_name='Boxer', result=job['result'])
+
     def import_character(self, preset=None):
         w = self.w
         if preset:
@@ -114,7 +124,7 @@ class CharacterChoiceTest(unittest.TestCase):
         self.finish_adoption()
         job = w.start_character_job.call_args.args[0]
         self.assertEqual((job['mode'], job['id'], job['source_name']), ('retarget', ident, 'Boxer'))
-        self.finish_character(job, takes=job['takes'], source_name='Boxer', result=job['result'])
+        self.finish_retarget(job)
         self.assertTrue(w.selected_character()['takes'])
         index = self.root/'characters/index.json'
         before = index.read_bytes()
@@ -143,10 +153,28 @@ class CharacterChoiceTest(unittest.TestCase):
         w.next_job()
         job = w.start_character_job.call_args.args[0]
         self.assertEqual((job['mode'], job['id']), ('retarget', ident))
-        self.finish_character(job, takes=job['takes'], source_name='Boxer', result=job['result'])
+        self.finish_retarget(job)
         self.assertEqual(w.selected_character()['id'], ident)
         self.assertNotIn('takes', w.characters[0])
         self.assertTrue(w.export_action.isEnabled())
+
+    def test_incomplete_retarget_completion_does_not_replace_saved_index(self):
+        w = self.w
+        ident = self.import_character()
+        self.finish_capture()
+        self.finish_adoption()
+        job = w.start_character_job.call_args.args[0]
+        self.assertEqual(job['mode'], 'retarget')
+        index = self.root/'characters/index.json'
+        before = index.read_bytes()
+        # A worker that sends its input request back instead of the completed
+        # take receipt must not store unusable animation records.
+        self.finish_character(job, takes=job['takes'], source_name='Boxer', result=job['result'])
+        self.assertEqual(index.read_bytes(), before)
+        self.assertNotIn('takes', next(c for c in w.characters if c['id']==ident))
+        self.assertFalse(w.busy)
+        self.assertIsNone(w.character_process)
+        self.assertTrue(w.fusion_character.isEnabled())
 
     def test_face_failure_preserves_rig_for_manual_retarget(self):
         ident = self.import_character()
@@ -166,7 +194,7 @@ class CharacterChoiceTest(unittest.TestCase):
         self.finish_capture()
         self.finish_adoption()
         job = w.start_character_job.call_args.args[0]
-        self.finish_character(job, takes=job['takes'], source_name='Boxer', result=job['result'])
+        self.finish_retarget(job)
         previous = self.root/'characters/index.json'
         original = previous.read_bytes()
         self.root = self.home/'again'/'RGB Fusion'

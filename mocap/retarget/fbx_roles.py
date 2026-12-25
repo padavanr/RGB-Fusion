@@ -9,6 +9,12 @@ _SPINE = ('Spine', 'Spine1', 'Spine2')
 _UE_LIMBS = {'UpLeg':'thigh', 'Leg':'calf', 'Foot':'foot', 'ToeBase':'ball',
              'Shoulder':'clavicle', 'Arm':'upperarm', 'ForeArm':'lowerarm', 'Hand':'hand'}
 _UE_SIGNATURE = {'pelvis','claviclel','clavicler','thighl','thighr','upperarml','upperarmr'}
+# Strong stock CC Base spine/limb signature. Actual role completeness and
+# ancestry still must pass the same validator used by Easy mode.
+_CC_SIGNATURE = {'ccbasehip','ccbasewaist','ccbasespine01','ccbasespine02',
+                 'ccbasenecktwist01','ccbasehead','ccbaselthigh','ccbaserthigh',
+                 'ccbaselclavicle','ccbaserclavicle'}
+
 
 
 def _index(parents):
@@ -86,11 +92,19 @@ def suggest_fbx(parents, profile='auto'):
 
 
 def direct_fbx_mapping(parents, semantic):
-    """Honor direct Mixamo import first, unchanged. Only then try an Epic rig."""
+    """Honor direct Mixamo first, then an exact stock CC or Epic hierarchy."""
     try:
         return body_mapping('mixamo', parents, semantic, parents=parents)
     except ValueError as legacy_error:
         groups = _index(parents)
+        if _CC_SIGNATURE <= groups.keys():
+            # Reuse actual CC Base file roles; no sidecar or fuzzy name
+            # guesses for body mapping. Duplicate/missing required roles or
+            # wrong ancestry are a hard error, not a fallback to an unrelated rig.
+            roles = suggest(parents, 'cc')
+            body = validate(parents, roles)
+            semantic['easy_fingers'] = {role: roles[role] for role in FINGERS if role in roles}
+            return body
         if not _UE_SIGNATURE <= groups.keys():
             raise ValueError(f'{legacy_error} For custom Unreal/FBX rigs use File > Easy Mode '
                              '(Файл > Сопоставить кости персонажа FBX).') from None

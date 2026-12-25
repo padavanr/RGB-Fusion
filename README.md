@@ -2,9 +2,18 @@
 
 **Turn a video into character animation.** Choose a rig, capture the performance, review the motion on a floor grid and export an FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
-**[Download the Windows updater · 5.1.5](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.5) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
+**[Download the Windows updater · 5.1.6](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.6/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.6) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
 
-[Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-515) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
+[Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-516) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
+
+## What's new in 5.1.6
+
+- **Character Creator (CC4)** — Import a compatible FBX with one click. When a matching, validated original expression sidecar is available, Fusion preserves the original corrective shapes and animates the actual jaw and eye bones. Otherwise it keeps the compatible shape-only mode. Existing projects are not automatically converted.
+- **Face tracking** — Improved handling of short clips and blinks. Keep the face neutral before the first reliable sample and avoid switching to another person in clearly ambiguous unselected footage. Calibrate only the mouth or eyelids if needed, without resetting unrelated expressions.
+- **FBX retargeting** — Keep the static bind pose separate from the first animated frame, including crouched starts. Corrected the Native77 root-height reference and stock UE5 FBX static defaults.
+- **Stability** — Face previews no longer borrow a future expression before tracking starts. Damaged captures and oversized face crops fail safely; missing face data no longer fails an otherwise successful character FBX export. Improved project reopening, cache recovery, export destination handling and recovery of UI controls after worker errors.
+
+[Full release notes · English / Русский](docs/RELEASE_5_1_6.md) · [Update guide](docs/FUSION_UPDATES.md#for-users)
 
 ## What's new in 5.1.5
 
@@ -39,9 +48,9 @@ Forearms and wrists use the same alignment as in 5.1.2. To [retarget a take](doc
 
 | Starting point | Steps for the current release |
 |---|---|
-| **5.1.3** (package 5.1.4) | Choose **Help → Check for updates…**, save your work and reopen Fusion after installation. |
-| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.5/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.5**. |
-| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.5**. You can reuse the extracted installation. |
+| **5.1.3–5.1.5** (including package 5.1.4) | Choose **Help → Check for updates…**, save your work and reopen Fusion after installation. |
+| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.6/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.6**. |
+| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.6**. You can reuse the extracted installation. |
 | **5.1.0–5.1.2** | Open **Help → RGB Fusion updates → Check for updates…**. Save your work, install the patch and restart Fusion. Your models, projects and settings stay in place. |
 
 The two-button update prompt is available after installing 5.1.5. Earlier versions use their existing updater. In 5.1.5, **Later** postpones the offer for this package until a startup check after 24 hours. Save your work and leave the workspace empty before installing.

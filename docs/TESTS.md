@@ -4,6 +4,14 @@
 
 The most useful places to pause are the hands as the feet leave the ground in the [burpee](media/burpee.mp4) and the second shoe as the performer settles into the [parkour landing](media/parkour.mp4). These tests measure the animated mesh, repeatability and export timing. The filmed performances have no reference joint trajectories or force measurements.
 
+## Fusion 5.1.6
+
+The initial isolated 5.1.6 source candidate ran 1,086 tests: 1,084 passed in the full CPU/Qt suite and the two native body-correction tests passed separately with the existing bundled native binary. No failures or errors; 712 source/test hashes unchanged during verification. Actual four original CC4 rigs were imported and exported with 1,680 body animation frames, native jaw/eyes and original corrective morphs. The 60-frame controlled two-person safety fixture rejected 24 ambiguous frames, did not switch to the bystander, and recovered all 24 genuine selected-person-alone frames; 3,346 independent single/boxed frames were bit-identical. These are controlled geometry, workflow and safety tests, not universal facial-capture accuracy. A separate local Epic MetaHuman Animator comparison was retained as research, not a released replacement backend.
+
+The final stability integration ran 1,113 tests: 1,111 passed in the full CPU/Qt suite, and both skipped native body-correction tests passed separately with the shipped native binary. No failures or errors; all 718 code/test/tool hashes remained unchanged during the final verification.
+
+Additional stability probes: four real standard UE FBX imports (Manny twice, Quinn and UE4) and explicit unsupported native-CC import refusal. Seven genuine 125-frame Manny export jobs covered profile switching and missing, partial and corrupted face files; body export readback matched the bake within 0.012 mm and 0.001°. A corrupt or entirely missing face does not publish an invalid sidecar. Independent Qt tests covered failure recovery and preservation of existing projects/destinations; face capture/preview tests retained measured samples and rejected corrupt archives and oversized crop requests.
+
 ## Fusion 5.1.5
 
 The update dialog was exercised in the development Windows runtime with the actual Qt UI, in 48 combinations of Russian and English, light and dark themes, 75/100/125/200% application scaling and 100/125/200% display scaling on a virtual 1920 × 1080 display. After correcting overflow at maximum scaling, all 48 met the geometry, text, scroll and keyboard checks. Enter initially postpones; Tab can reach the actions, and the deliberately selected update action accepts Enter or Space. Esc postpones. The checks instantiate the dialog with a sample version; they do not contact GitHub or run an installer.

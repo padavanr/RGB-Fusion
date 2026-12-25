@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QIcon, QKeySequence
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QComboBox, QCheckBox,
     QVBoxLayout, QHBoxLayout, QGroupBox, QSplitter, QScrollArea,
-    QSpinBox, QDoubleSpinBox, QProgressBar, QTextEdit, QMessageBox, QSizePolicy, QStackedWidget, QApplication, QDialog, QStyle)
+    QSpinBox, QDoubleSpinBox, QProgressBar, QTextEdit, QMessageBox, QSizePolicy, QStackedWidget, QApplication, QDialog, QStyle, QToolButton)
 from .viewer import VideoView, MotionView
 from .timeline import TimelineSlider
 from .motion_tools import MOTION_TOOLS
@@ -769,10 +769,25 @@ def build_workspace(w):
     w.set_neutral_face.clicked.connect(w.set_current_neutral_face)
     face_row.addWidget(w.set_neutral_face)
     settings.addLayout(face_row)
+    # The common Track Face and Set Neutral row remains a single-click path.
+    # Additional options are available on demand, not mandatory.
     w.face_options_panel = QWidget()
-    face_options = QVBoxLayout(w.face_options_panel)
-    face_options.setContentsMargins(ui_px(18), 0, 0, 0)
+    advanced_layout = QVBoxLayout(w.face_options_panel)
+    advanced_layout.setContentsMargins(ui_px(18), 0, 0, 0)
+    advanced_layout.setSpacing(4)
+    w.face_advanced_button = QToolButton()
+    w.face_advanced_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+    w.face_advanced_button.setText(localized('Advanced face settings', 'Расширенные настройки лица'))
+    w.face_advanced_button.setArrowType(Qt.RightArrow)
+    w.face_advanced_button.setCheckable(True)
+    w.face_advanced_button.setChecked(False)
+    advanced_layout.addWidget(w.face_advanced_button)
+    w.face_advanced_options = QWidget()
+    face_options = QVBoxLayout(w.face_advanced_options)
+    face_options.setContentsMargins(0, 0, 0, 0)
     face_options.setSpacing(4)
+    w.face_advanced_options.hide()
+    advanced_layout.addWidget(w.face_advanced_options)
     settings.addWidget(w.face_options_panel)
     w.face_sensitive=QCheckBox(localized('Sensitive Detection', 'Повышенная чувствительность'))
     w.face_sensitive.setToolTip(tooltip_text(localized('Also accept faces that MediaPipe finds with low confidence, such as small or turned faces in dance footage. Each face must still belong to the person track. Off by default. Changing it tracks faces again.', 'Помогает распознать лицо вдали или в повороте. При изменении настройки мимика рассчитывается заново.')))
@@ -782,6 +797,27 @@ def build_workspace(w):
     w.face_steady_blinks.setToolTip(tooltip_text(localized('Smoothed face curves blink both eyes together by the less closed eye, above its resting level over the surrounding second. Helps when a lowered gaze reads as half-closed eyes. Unsmoothed exports keep the tracked values. Off by default.', 'При сглаживании степень закрытия обоих глаз определяется по более открытому глазу. Помогает отличить взгляд вниз от моргания. Без сглаживания сохраняются исходные значения.')))
     for checkbox in (w.face_sensitive,w.face_jaw,w.face_steady_blinks):
         face_options.addWidget(checkbox);checkbox.toggled.connect(w.face_options_toggled)
+    # Keep one-click whole-face neutral; selecting a smaller group is optional.
+    neutral_scope_row = QHBoxLayout()
+    neutral_scope_row.addWidget(QLabel(localized('Set neutral for:', 'Нейтраль для:')))
+    w.face_neutral_scope = QComboBox()
+    for ident, en, ru in (('all', 'Whole face', 'Всё лицо'), ('lids', 'Eyelids only', 'Только веки'),
+                          ('mouth', 'Mouth and jaw only', 'Только рот и челюсть')):
+        w.face_neutral_scope.addItem(localized(en, ru), ident)
+    w.face_neutral_scope.setToolTip(localized(
+        'Set Neutral uses this group only. Resting open eyelids and relaxed lips can use different frames. Eye direction and brows are not changed by Eyelids. Whole face replaces all references; Reset clears the selected group.',
+        'Кнопка «Задать нейтральное лицо» меняет только выбранную область. Для спокойно открытых век и расслабленного рта можно выбрать разные кадры. Область «Веки» не меняет взгляд и брови. «Всё лицо» заменяет все привязки, сброс очищает выбранную область.'))
+    neutral_scope_row.addWidget(w.face_neutral_scope, 1)
+    face_options.addLayout(neutral_scope_row)
+    w.face_neutral_scope.currentIndexChanged.connect(lambda *_: w.update_face_overlay(refresh=True))
+    def toggle_face_advanced(checked):
+        # Ensure the main Set Neutral button cannot silently keep a hidden
+        # regional scope. Saved regional references and other options remain.
+        if not checked:
+            w.face_neutral_scope.setCurrentIndex(w.face_neutral_scope.findData('all'))
+        w.face_advanced_button.setArrowType(Qt.DownArrow if checked else Qt.RightArrow)
+        w.face_advanced_options.setVisible(checked)
+    w.face_advanced_button.toggled.connect(toggle_face_advanced)
     neutral_row = QHBoxLayout()
     w.neutral_face_note = WrappedLabel('Neutral: Default')
     w.neutral_face_note.setObjectName('muted')
@@ -974,7 +1010,25 @@ def build_workspace(w):
     w.recent_projects_menu.aboutToShow.connect(refresh_recent_projects)
     w.easy_action = file_menu.addAction(localized('Easy Mode · UE4 / UE5 / Mixamo / Custom FBX…', 'Сопоставить кости персонажа FBX…'), w.easy_character)
     w.import_character_action=file_menu.addAction(tr('Import Character...'),w.choose_character)
-    w.import_character_action.setToolTip('Import a Mixamo FBX, VRM or PMX humanoid. Right-click its People row to retarget a source person.')
+    w.import_character_action.setToolTip(localized(
+        'Import a humanoid character. For a validated original CC4 FBX with matching Expression JSON, jaw and eye bones are enabled automatically. You can choose compatible shapes in Advanced Character Import.',
+        'Импорт персонажа. Для проверенного исходного FBX CC4 с соответствующим Expression JSON кости челюсти и глаз включаются автоматически. Режим совместимых шейпов доступен в расширенном импорте.'))
+    advanced_import = file_menu.addMenu(localized('Advanced Character Import', 'Расширенный импорт персонажа'))
+    advanced_import.setToolTipsVisible(True)
+    w.native_cc_import_action = advanced_import.addAction(
+        localized('Require native CC4 face…', 'Только нативная мимика CC4…'), w.choose_native_character)
+    w.native_cc_import_action.setToolTip(localized(
+        'Require the original validated CC4 FBX and Expression JSON. Import fails clearly if the native rig is incompatible; no automatic fallback.',
+        'Требовать исходный проверенный FBX CC4 и Expression JSON. При несовместимости импорт сообщит об ошибке, не переключаясь на шейпы.'))
+    w.shape_cc_import_action = advanced_import.addAction(
+        localized('CC4 shape-only (Compatibility)…','CC4: только шейпы (совместимость)…'),w.choose_shape_character)
+    w.shape_cc_import_action.setToolTip(localized(
+        'Use the compatible shape-only mode, including authored jaw/eye shapes when the matching JSON is available. Allows custom face mapping on export.',
+        'Импорт в режиме совместимых шейпов, включая исходные движения челюсти и глаз при наличии соответствующего JSON. Позволяет менять сопоставление мимики при экспорте.'))
+    def update_advanced_import():
+        for action in (w.native_cc_import_action,w.shape_cc_import_action):
+            action.setEnabled(w.import_character_action.isEnabled())
+    advanced_import.aboutToShow.connect(update_advanced_import)
     w.save_project_action = file_menu.addAction(tr('Save Project As...'), w.save_project_as)
     w.save_project_action.setShortcut('Ctrl+Shift+S')
     w.save_project_action.setToolTip(tooltip_text('Save a separate project folder with a new name and location, including its video, motion and settings. Continue working in the saved copy.'))

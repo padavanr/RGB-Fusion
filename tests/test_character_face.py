@@ -34,10 +34,19 @@ class CharacterFaceTest(unittest.TestCase):
         self.assertNotIn('Right', angles)
         np.testing.assert_allclose(np.rad2deg(angles['Left']), [[0, 15]], atol=1e-5)
 
-    def test_missing_frames_hold_the_nearest_earlier_face(self):
+    def test_missing_frames_are_neutral_until_the_first_face_then_hold(self):
         a, b = np.full(2, .2, np.float32), np.full(2, .7, np.float32)
         out = hold_missing([None, a, None, b, None], 2)
-        np.testing.assert_allclose(out[:, 0], [.2, .2, .2, .7, .7])
+        np.testing.assert_allclose(out[:, 0], [0., .2, .2, .7, .7])
+
+    def test_leading_gap_never_borrows_a_future_nonzero_expression(self):
+        a = np.array([.8, .2], np.float32)
+        tracked_neutral = np.zeros(2, np.float32)
+        b = np.array([.4, .9], np.float32)
+        rows = [None, None, a, None, tracked_neutral, None, b, None]
+        expected = np.stack([tracked_neutral, tracked_neutral, a, a,
+                             tracked_neutral, tracked_neutral, b, b])
+        np.testing.assert_array_equal(hold_missing(rows, 2), expected)
 
     def test_no_tracked_face_is_an_error(self):
         with self.assertRaises(ValueError):

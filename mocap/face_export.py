@@ -9,7 +9,7 @@ import numpy as np
 
 from .face_data import FaceArchive, manifest, root_for
 from .face_smoothing import smooth_face_values
-from .face_neutral import neutral_frames, expression_values
+from .face_neutral import neutral_frames, expression_values, regional_frames
 from .people_store import load_people, safe_child
 
 
@@ -117,7 +117,7 @@ def write_live_link_csv(stream, archive, project, state, offset, leading, filter
 
 
 def character_weights(project, smooth):
-    """ARKit weights for every take frame; a missed face holds its last value, frames before the first face hold the first."""
+    """ARKit weights for every take frame; a missed face holds its last value, frames before the first face remain neutral."""
     project = Path(project)
     state = manifest(project)
     archive = FaceArchive(root_for(project, state))
@@ -132,7 +132,9 @@ def character_weights(project, smooth):
 def hold_missing(rows, width):
     if all(row is None for row in rows):
         raise ValueError('No face was tracked for this person.')
-    held = next(row for row in rows if row is not None)
+    # No observation exists before the first valid frame. Match the CSV and
+    # Unreal bake neutral output instead of borrowing a future expression.
+    held = np.zeros(width, dtype=np.float32)
     out = np.empty((len(rows), width), np.float32)
     for frame, row in enumerate(rows):
         held = held if row is None else row
@@ -181,19 +183,27 @@ def publish(rows, emit):
             person=state.get('person_id',1)
             if person not in archive.index:
                 raise ValueError('Run Track Face for this person first.')
+            # Match character_weights: an entirely unavailable take must not
+            # claim a successful face sidecar containing only neutral values.
+            # Actual partial captures keep their established leading-neutral /
+            # hold-last behavior; a prior valid sampled frame remains usable.
+            if not any(archive.resolve(project, frame, state=state)[1] >= 0
+                       for frame in range(int(state['frames']))):
+                raise ValueError('No face was tracked for this person in the exported interval.')
             leading=bool(row.get('prepend_tpose')) if origin is None else combined_lead and abs(state['start']-origin)<1e-7
             offset=int(leading) if origin is None else round((state['start']-origin)*state['fps'])+int(combined_lead)
             suffix='_face' if origin is None or len(rows)==1 else f'_face_{ordinal:02d}'
             extension = '.csv' if row.get('face_format') == 'livelink_csv' else '.txt'
             destination = target.with_name(target.stem + suffix + extension)
             calibration = neutral_frames(archive)
+            regional = regional_frames(archive)
             filtered = None
             smoothing = bool(row.get('smooth_face'))
-            if smoothing or person in calibration:
+            if smoothing or person in calibration or person in regional:
                 key = root, person, smoothing
                 if key not in smoothed:
                     smoothed[key] = expression_values(archive, archive.index[person],
-                                                       smooth=smoothing, frames=calibration)
+                                                       smooth=smoothing, frames=calibration, regions=regional)
                 filtered = smoothed[key]
             written = write_sidecar(destination, archive, project, state, offset, leading,
                                     row.get('rig_name','Person '+str(person)), filtered=filtered)

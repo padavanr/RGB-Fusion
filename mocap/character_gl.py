@@ -76,7 +76,12 @@ class CharacterRenderer(MeshRenderer):
         self._uploaded_frame_values=None
 
     def load(self,asset,palette):
-        if self.asset_key==asset['key']:return
+        if self.asset_key==asset['key']:
+            # The face track is independent of the static geometry and body
+            # palette. The current view may supply a new expression for the
+            # same frame (neutral reset, tracking toggle, async recapture).
+            self.face_weights = asset.get('face_weights')
+            return
         self.release_buffers();self.vertex_count=len(asset['vertices']);self.index_count=asset['faces'].size
         self.vao.bind()
         self.model=self.buffer(np.concatenate([asset['vertices'].ravel(),asset['rows'].ravel(),asset['weights'].ravel()]).astype('float32'))

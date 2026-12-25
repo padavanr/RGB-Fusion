@@ -346,6 +346,7 @@ class ModelWorkspace:
         atomic_json(root/'project.json',saved)
 
     def restore_workspace_view(self,view):
+        view=workspace.validated_view(view)
         self.camera_tools.restore_background(view.get('camera_background',{}))
         if self.info:
             from .video import frame_at_time
@@ -362,7 +363,7 @@ class ModelWorkspace:
             self.restore_workspace_camera()
 
     def restore_workspace_camera(self,consume=False):
-        camera=getattr(self,'_workspace_camera',None)
+        camera=workspace.validated_camera(getattr(self,'_workspace_camera',None))
         if not camera:return
         for key,value in camera.items():
             if key=='target':continue

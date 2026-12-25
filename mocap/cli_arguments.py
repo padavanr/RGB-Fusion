@@ -51,6 +51,8 @@ def option_parsers(commands, models, take_flags):
                 item.add_argument(option, action=BooleanOptionalAction)
         elif action in ('neutral', 'reset-neutral'):
             item.add_argument('--person', type=int, default=1)
+            item.add_argument('--region', choices=('all', 'lids', 'mouth'), default='all',
+                              help='Whole face (default), eyelids only, or mouth and jaw only.')
             if action == 'neutral':
                 item.add_argument('--frame', type=int, required=True, help='1-based capture frame.')
         json_option(item)

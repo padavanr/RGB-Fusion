@@ -74,7 +74,7 @@ def model_command(args, report):
 def face_command(args, report):
     from .cli_workflows import environment, model_project
     from .face_data import FaceArchive, root_for
-    from .face_neutral import neutral_frames, reset_neutral, set_neutral
+    from .face_neutral import neutral_frames, regional_frames, reset_neutral, set_neutral
     from .people_store import load_people
 
     root = root_for(model_project(args.project, args.model))
@@ -99,14 +99,16 @@ def face_command(args, report):
     if args.action == 'neutral':
         if args.frame < 1:
             raise ValueError('Capture frame numbers start at 1.')
-        set_neutral(archive, args.person, args.frame - 1)
+        set_neutral(archive, args.person, args.frame - 1, region=getattr(args,'region','all'))
     elif args.action == 'reset-neutral':
-        reset_neutral(root, args.person)
+        reset_neutral(root, args.person, region=getattr(args,'region','all'))
     coverage = [dict(person=person, tracked_frames=int(archive.valid[slot].sum()),
                      total_frames=archive.valid.shape[1]) for person, slot in archive.index.items()]
     return {'project': str(root), 'people': list(archive.ids),
             'coverage': coverage,
-            'neutral_frames': {person: frame+1 for person, frame in neutral_frames(archive).items()}}
+            'neutral_frames': {person: frame+1 for person, frame in neutral_frames(archive).items()},
+            **({'neutral_regions': {p: {r: f+1 for r, f in v.items()} for p, v in refs.items()}}
+               if (refs := regional_frames(archive)) else {})}
 
 
 def copy_project(args, report):
