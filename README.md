@@ -12,45 +12,7 @@
 - **Capture and stability** — select an existing SAM 3.1 actor track in GEM-X, preserve source timing and hands, improve project validation and knee handling. The normal CUDA capture retains the full 52-joint skeleton and 30 articulated finger joints.
 - **Diagnostics** — isolated DirectML probing and an optional body-only CPU Lite tool are separate from normal GPU capture. Neither constitutes full AMD/Intel GPU support.
 
-[Full release notes · English / Русский](docs/RELEASE_5_1_7.md) · [Update guide](docs/FUSION_UPDATES.md#for-users)
-
-## What's new in 5.1.6
-
-- **Character Creator (CC4)** — Import a compatible FBX with one click. When a matching, validated original expression sidecar is available, Fusion preserves the original corrective shapes and animates the actual jaw and eye bones. Otherwise it keeps the compatible shape-only mode. Existing projects are not automatically converted.
-- **Face tracking** — Improved handling of short clips and blinks. Keep the face neutral before the first reliable sample and avoid switching to another person in clearly ambiguous unselected footage. Calibrate only the mouth or eyelids if needed, without resetting unrelated expressions.
-- **FBX retargeting** — Keep the static bind pose separate from the first animated frame, including crouched starts. Corrected the Native77 root-height reference and stock UE5 FBX static defaults.
-- **Stability** — Face previews no longer borrow a future expression before tracking starts. Damaged captures and oversized face crops fail safely; missing face data no longer fails an otherwise successful character FBX export. Improved project reopening, cache recovery, export destination handling and recovery of UI controls after worker errors.
-
-[Full release notes · English / Русский](docs/RELEASE_5_1_6.md) · [Update guide](docs/FUSION_UPDATES.md#for-users)
-
-## What's new in 5.1.5
-
-**Open video → Choose character → Run RGB Fusion → Export FBX**
-
-- **Lens calibration** — In **More tools → Capture settings → Lens**, use the measured focal length and optical centre in pixels. **Auto** stays on by default.
-- **Unreal FBX** — Directly import compatible UE4 Mannequin, UE5 Manny and Quinn skeletons, including custom character meshes. Use Easy Mode to review or map non-standard skeletons.
-- **Split view** — Review the same take from the front and side with synchronized playback and independent view cameras. The viewport also reuses more render data.
-- **MAMMA** — Corrected frame selection for verified constant-rate recordings at 24, 25, 30, 50 and 60 fps. The cameras must still be synchronized.
-- **Project safety** — Check support height boundaries before applying a correction and reject invalid or incomplete saved takes before replacing the current workspace.
-- **Update prompt** — After installing 5.1.5, startup checks look for a signed update manifest in the background. Choose **Update now** or **Later**. No installer is downloaded or run without your choice.
-
-[Full release notes · English / Русский](docs/RELEASE_5_1_5.md) · [Update guide](docs/FUSION_UPDATES.md#for-users)
-
-## What's new in 5.1.3
-
-**Open video → Choose character → Run RGB Fusion → Export FBX**
-
-The standard workflow opens by default. **Support height** is available in **Multi Level**. Turn on ⚠️ **Help → Experimental → 5.1 post-processing** for [props, animation layers and extra cleanup](#experimental).
-
-Forearms and wrists use the same alignment as in 5.1.2. To [retarget a take](docs/FUSION_EN.md#retargeting-a-saved-character), select a character you already added. You can reuse the saved rig without importing the FBX again. Fusion preserves the bind pose and bone lengths.
-
-[Full 5.1.3 notes](docs/RELEASE_5_1_3.md)
-
-**⚠️ Experimental · Hand grips** &nbsp; Watch how the fingers adapt to a sword and a rifle.
-
-[![Fingers close around a sword grip and a rifle handguard in RGB Fusion](docs/media/grip.webp)](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
-
-[Watch the full grip demo in English · 24 s · 1080p](https://cdn.jsdelivr.net/gh/padavanr/RGB-Fusion@715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4) · [Download MP4](https://raw.githubusercontent.com/padavanr/RGB-Fusion/715601b4ff9fa1dc7dd1fca5aa50e57ca1521650/docs/media/grip-en.mp4)
+[Full release notes · English / Русский](docs/RELEASE_5_1_7.md) · [Update guide](docs/FUSION_UPDATES.md#for-users) · [All previous releases](https://github.com/padavanr/RGB-Fusion/releases)
 
 ## Install or update
 
@@ -90,29 +52,6 @@ Enable ⚠️ **Help → Experimental → 5.1 post-processing** to use the tools
 | [Adaptive arms and Pulse Auto](docs/FUSION_EN.md#automatic-motion-cleanup) | For automatic cleanup as in 5.1.2, enable post-processing before retargeting. Adjust free elbows and wrists for the character’s proportions and refine hand and knee motion on compatible Character Creator rigs. Pulse checks jitter and foot support before adding a cleanup layer to a new take. |
 | [Props and grips](#props-in-motion) | Fit an FBX or OBJ to the recorded hands, map an embedded prop, adjust fingers to a [Rod handle](docs/FUSION_EN.md#manual-tracking-of-a-straight-handle) and key handoffs. Release a prop in place or simulate a drop or throw. |
 | [IK layers and keys](docs/FUSION_EN.md#ik-pivot-correction-layers) | Adjust a pose around a pivot, animate the layer’s influence, key wrist and foot contacts and control the transition between poses. |
-
-## What's new in 5.1.2
-
-**⚠️ Experimental** · [Full 5.1.2 notes](docs/RELEASE_5_1_2.md)
-
-- **Contact keys** — Click a wrist or foot lock to record its state from that frame. Press **S** to key the pose and the selected contact state. The contact lanes show locked and released keys separately.
-- **Two-handed props** — Release either hand while the other hand keeps the prop in place. The free fingers ease back to the captured motion, and the wrist eases into a keyed regrip.
-- **Keyframe interpolation** — Rotations take the short path across ±180°. Deliberate full turns stay intact. These fixes work without enabling Neural Transition.
-
-## What's new in 5.1.1
-
-**Standard tools**
-
-- **New project** — Use **File → New Project** or press **Ctrl+N** to start a fresh take without restarting Fusion.
-- **Support height** — Set the height of a step or platform for selected foot contacts in **Multi Level**.
-- **Character Creator** — Improved eye and mouth morph mapping on compatible rigs.
-
-**⚠️ Experimental tools**
-
-- **Prop release** — Rotate the model independently or map grip bones in the character rig. Use **Release both hands here** on the first frame without a grip. **Release from motion** estimates the flight path.
-- **Animation layers** — Open **Edit animation**, add an IK layer, move its pivot and press **S** to set a key. Set the weight to **0%** to see the take without that layer. Undo with **Ctrl+Z**.
-
-[Full 5.1.1 notes](docs/RELEASE_5_1_1.md)
 
 ## Props in motion
 
