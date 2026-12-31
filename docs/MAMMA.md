@@ -96,6 +96,36 @@ MAMMA and pytorch_sdf prohibit ordinary redistribution under their provider
 terms. Consequently, their source/native modules are downloaded and built on
 the user's machine rather than shipped as prebuilt files by RGB MoCap.
 
+### NVIDIA RTX 30/40/50 compatibility
+
+The original Windows offline MAMMA package contains SM120-only native code. Opening that copy
+on an RTX 30/40 does **not** make it compatible. After the base install and compiler setup,
+close Fusion and run, on the target machine:
+
+```cmd
+Setup_MAMMA.cmd
+```
+
+The small signed Python updater does not replace the original offline Setup_MAMMA.cmd or installer/build scripts. For RTX 30/40, use the matching 5.1.7 source release and its standard Setup_MAMMA.cmd; follow the source setup instructions for the target installation. Do not copy native binaries or device registration between PCs.
+
+The standard installer automatically detects the GPU and builds the native SAM 2, BVH distance queries and solid-angle kernels from the
+pinned sources with native CUDA code for **SM86 (GeForce RTX 30), SM89 (GeForce
+RTX 40), and SM120 (GeForce RTX 50)**. It checks all three binaries for all
+three targets when using the optional cross-build profile. Default `Setup_MAMMA.cmd` builds/reuses a runtime for the
+current device; advanced developers can use `Setup_MAMMA.cmd --rtx30-40-50` to request all three cubins. Approval of
+the source licenses is required. No restricted binaries are distributed.
+
+A local Windows cross-build with CUDA 12.8 and PyTorch 2.7.1+cu128 produced all
+three cubins in each of the three modules; each module imported with CUDA devices
+hidden. No RTX 30/40 model inference or hardware timing is claimed by this check.
+
+A build target is not a hardware test: package/engine integrity, real CUDA
+kernel checks on the host device, and a fresh device-bound registration are
+still mandatory. Registration files may not be copied between PCs. Model VRAM
+and optional camera calibration are independent requirements. Run a synchronized
+two-view clip with manual calibration as the first hardware test. An automatic-camera
+test also needs working GeoCalib/VGGT-Omega; do not infer its status from these kernels.
+
 ## Prepare model files
 
 Open **Model Manager** from the synchronized camera workspace. Use automatic download for

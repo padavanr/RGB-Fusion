@@ -2,7 +2,7 @@
 
 **RGB Fusion** runs FlowHMR and ExMR together for a video. Open a recording and choose **Run RGB Fusion**. The Windows ZIP includes the [models for this release](../PUBLIC_BETA.md#components-and-use). See the [Windows guide](../FUSION_EN.md) for recording, characters and export.
 
-Use **File → Open synchronized cameras** for MAMMA. The bundled multi-camera modules support NVIDIA compute capability 12.0. See [Synchronized cameras](../FUSION_EN.md#synchronized-cameras) for recording requirements and hardware limits.
+Use **File → Open synchronized cameras** for MAMMA. The standard MAMMA source setup builds for the detected NVIDIA GPU; the offline prebuilt binaries remain CC 12.0 only. See [GPU setup](../MAMMA.md#nvidia-rtx-304050-compatibility). See [Synchronized cameras](../FUSION_EN.md#synchronized-cameras) for recording requirements and hardware limits.
 
 The reference table also describes upstream and command-line workflows. Some of these options are available only in other builds.
 

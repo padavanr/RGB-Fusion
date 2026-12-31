@@ -17,8 +17,8 @@ from .vggt_camera_opt import DEFAULT_ENABLED, HELP, LABEL, enabled as vggt_opt_e
 
 def _camera_notice():
     return localized(
-        'Multi-camera capture is unavailable. This package supports NVIDIA compute capability 12.0. See App/.setup/offline-mamma.log. Single-camera capture is still available.',
-        'Многокамерный режим недоступен. Эта сборка поддерживает видеокарты NVIDIA с Compute Capability 12.0. Подробности в App/.setup/offline-mamma.log. Можно продолжить работу с одной камерой.')
+        'Multi-camera runtime is not ready. For a compatible NVIDIA GPU, run the standard Setup_MAMMA.cmd to build and verify the detected device. Offline prebuilt modules require CC 12.0. See App/.setup/offline-mamma.log. Single-camera capture is still available.',
+        'Многокамерный модуль не готов. Для совместимой видеокарты NVIDIA запустите обычный Setup_MAMMA.cmd — он соберёт и проверит модули для вашей карты. Готовые офлайн-модули требуют CC 12.0. Подробности в App/.setup/offline-mamma.log. Можно продолжить работу с одной камерой.')
 
 
 def _check_camera_runtime():

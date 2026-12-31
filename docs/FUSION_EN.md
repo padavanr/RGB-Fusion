@@ -220,7 +220,7 @@ Select a character to export a single performance. **Export all characters** sav
 
 ### Synchronized cameras
 
-Multi-camera capture uses MAMMA. Synchronized cameras with verified constant rates of 24, 25, 30, 50 and 60 fps use corrected frame selection. This does not synchronize recordings automatically. The bundled native modules support GPUs with **NVIDIA compute capability 12.0**. On a different GPU architecture, you can still process single-camera video. See [Startup checks](#startup-checks) to check MAMMA readiness.
+Multi-camera capture uses MAMMA. Synchronized cameras with verified constant rates of 24, 25, 30, 50 and 60 fps use corrected frame selection. This does not synchronize recordings automatically. The standard MAMMA source setup builds for the detected NVIDIA GPU; RTX 30/40/50 native targets are available. The offline prebuilt modules remain CC 12.0 only: run `Setup_MAMMA.cmd` to build and verify the current device. Single-camera capture is independent of MAMMA. Real RTX 30/40 inference has not yet been hardware-verified. See [Startup checks](#startup-checks) to check MAMMA readiness.
 
 Use at least two fixed cameras recording the same action at the same time. Keep one video per camera. An edit that cuts from one angle to another cannot provide simultaneous views.
 

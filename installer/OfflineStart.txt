@@ -8,7 +8,7 @@ Windows x64  /  NVIDIA GPU  /  OpenGL 4.3
 All models and tools for this build are included. You can work offline.
 Keep App next to RGB Fusion.exe. Allow about 80 GB plus room for projects.
 The first check may take several minutes. Use a current NVIDIA driver.
-Multi-camera capture requires an NVIDIA GPU with compute capability 12.0.
+Offline MAMMA binaries require CC 12.0; on compatible NVIDIA GPUs use Setup_MAMMA.cmd to build for the detected device.
 
 Language    English by default. Choose Language → Русский and restart to switch.
 Guide       App\docs\FUSION_EN.md
@@ -25,7 +25,7 @@ RGB Fusion
 Оставьте папку App рядом с RGB Fusion.exe. Для распаковки потребуется
 около 80 ГБ и дополнительное место для проектов. Первая проверка может
 занять несколько минут. Нужен актуальный драйвер NVIDIA. Для работы
-с несколькими камерами требуется видеокарта NVIDIA с Compute Capability 12.0.
+с несколькими камерами готовые офлайн-модули требуют CC 12.0. Для совместимых NVIDIA используйте Setup_MAMMA.cmd (локальная сборка).
 
 Язык          Language → Русский. Затем перезапустите программу.
 Руководство   App\docs\FUSION_RU.md

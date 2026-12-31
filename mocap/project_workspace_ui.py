@@ -13,7 +13,6 @@ from .gemx_options import DEFAULTS as GEMX_DEFAULTS
 from .local_choices import offered
 from .theme import set_appearance_style, ui_px
 from .project_storage import manifest
-from .storage import atomic_json
 from .video import select_preview
 from .vggt_camera_opt import DEFAULT_ENABLED, enabled as vggt_opt_enabled
 
@@ -326,24 +325,21 @@ class ModelWorkspace:
     def remember_workspace_model(self):
         root=self.workspace_root
         if root is None:return
+        settings=self.workspace_settings()
+        view=self.workspace_view()
+        state=None
         if self.project is not None:
             if not self.project.resolve().is_relative_to(root.resolve()):
                 raise ValueError('The active take is outside its workspace. Reopen the project before saving.')
             state=manifest(self.project)
+            model=workspace.take_model(state)
             state.setdefault('pipeline',{})['result']=self.active_result
-            settings=self.workspace_settings()
             for key in ('correction','flow_options','exmr_options','prompthmr_options'):state[key]=settings[key]
-            atomic_json(self.project/'project.json',state)
-            saved=workspace.set_active(root,state['pipeline']['model'],self.project,self.workspace_view())
-            model=state['pipeline']['model']
         else:
             model=self._selected_tool
-            saved=workspace.set_active(root,model,view=self.workspace_view())
-        saved['models'][model]['settings']=self.workspace_settings()
-        if self.mamma_inputs:
-            saved['mamma_inputs']=self.mamma_inputs
-            saved['mamma_active_camera']=self.mamma_active_camera
-        atomic_json(root/'project.json',saved)
+        workspace.save_editor_selection(root,model,self.project,view,settings,take_state=state,
+            mamma_inputs=self.mamma_inputs,
+            mamma_active_camera=self.mamma_active_camera if self.mamma_inputs else None)
 
     def restore_workspace_view(self,view):
         view=workspace.validated_view(view)
@@ -419,7 +415,7 @@ class ModelWorkspace:
             if fps_mode is not None and trim:
                 from .people_store import root_for
                 data=manifest(root_for(target)) if (target/'project.json').is_file() else None
-                if data is None or max(abs(data['start']-trim[0]),abs(data['end']-trim[1]))>0.5/data['fps']+1e-6:
+                if not workspace.matches_timing(data,mode,trim):
                     target=workspace.matching_timing_project(root,model,mode,trim)
             pending=workspace.take_open_error(target)
             if pending:raise ValueError(pending)
@@ -453,10 +449,21 @@ class ModelWorkspace:
                     self.status.setText('MAMMA inputs loaded. Prepare its runtime and models in Model Manager, then Reconstruct 3D.' if model=='mamma' else
                         f'{self.model_choice.currentText()} has no matching saved motion{timing}. Use Reconstruct 3D.')
             finally:self._workspace_loading=False
-            workspace.set_active(root,model,target if (target/'project.json').is_file() else None,view,fps_mode=mode)
+            try:
+                workspace.set_active(root,model,target if (target/'project.json').is_file() else None,view,fps_mode=mode)
+                save_error=None
+            except OSError as error:
+                # A loaded preview remains usable even on a full/read-only disk.
+                # The old on-disk active selection is intact and a later save
+                # or model switch can retry the metadata publication.
+                save_error=error
             self.restore_workspace_view(view)
             self.setWindowTitle('RGB MoCap | '+root.name)
             self.update_readiness()
+            if save_error is not None:
+                message='Model opened, but could not save workspace selection: '+str(save_error)
+                self.status.setText(message)
+                self.log.append(message)
             return True
         except (OSError,ValueError,KeyError) as error:
             self.model_choice.blockSignals(True)
@@ -495,5 +502,7 @@ class ModelWorkspace:
         root=workspace.root_for(project,state)
         self.workspace_root=root
         self._workspace_video_reference=root is not None
-        if root is not None:
+        if root is not None and not self._workspace_loading:
             workspace.set_active(root,state['pipeline']['model'],project)
+        # Model switches commit the selection once, after the complete preview
+        # and its controls have loaded. Never publish from the middle of load.

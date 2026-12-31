@@ -2,9 +2,17 @@
 
 **Turn a video into character animation.** Choose a rig, capture the performance, review the motion on a floor grid and export an FBX. Processing runs locally on Windows with an NVIDIA GPU.
 
-**[Download the Windows updater · 5.1.6](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.6/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.6) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
+**[Download the Windows updater · 5.1.7](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.7/RGB.Fusion.Update.exe)** · [Release notes and SHA-256](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.7) · [English guide](docs/FUSION_EN.md) · [Русский](docs/FUSION_RU.md)
 
-[Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-516) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
+[Install or update](#install-or-update) · [First take](#first-take) · [What’s new](#whats-new-in-517) · [⚠️ Experimental](#experimental) · [Props](#props-in-motion) · [Motion samples](#motion-samples) · [Tests](docs/TESTS.md) · [Support](#author-and-support)
+
+## What's new in 5.1.7
+
+- **NVIDIA compatibility** — bounded-memory full-skeleton paths for ExMR and FlowHMR/HandFlow. The current RTX 30/40/50 source setup includes MAMMA native build targets; existing offline prebuilt MAMMA remains CC 12.0 only. Hardware testing of older cards is still pending.
+- **Capture and stability** — select an existing SAM 3.1 actor track in GEM-X, preserve source timing and hands, improve project validation and knee handling. The normal CUDA capture retains the full 52-joint skeleton and 30 articulated finger joints.
+- **Diagnostics** — isolated DirectML probing and an optional body-only CPU Lite tool are separate from normal GPU capture. Neither constitutes full AMD/Intel GPU support.
+
+[Full release notes · English / Русский](docs/RELEASE_5_1_7.md) · [Update guide](docs/FUSION_UPDATES.md#for-users)
 
 ## What's new in 5.1.6
 
@@ -49,8 +57,8 @@ Forearms and wrists use the same alignment as in 5.1.2. To [retarget a take](doc
 | Starting point | Steps for the current release |
 |---|---|
 | **5.1.3–5.1.5** (including package 5.1.4) | Choose **Help → Check for updates…**, save your work and reopen Fusion after installation. |
-| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.6/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.6**. |
-| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.6**. You can reuse the extracted installation. |
+| **First installation** | Run [RGB.Fusion.Update.exe](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.7/RGB.Fusion.Update.exe) and choose the [base ZIP](docs/PUBLIC_BETA.md#downloads). The downloader assembles and verifies the **68.36 GB** offline package. Choose the same path to resume. Extract it to a new, short path on a local NTFS drive. Select the extracted folder in the updater and click **Install 5.1.7**. |
+| **5.0.0** | Close Fusion. Run the updater and drop the folder containing `RGB Fusion.exe` and `App` into its window. Click **Install 5.1.7**. You can reuse the extracted installation. |
 | **5.1.0–5.1.2** | Open **Help → RGB Fusion updates → Check for updates…**. Save your work, install the patch and restart Fusion. Your models, projects and settings stay in place. |
 
 The two-button update prompt is available after installing 5.1.5. Earlier versions use their existing updater. In 5.1.5, **Later** postpones the offer for this package until a startup check after 24 hours. Save your work and leave the workspace empty before installing.
@@ -156,7 +164,7 @@ The left column shows the recording. Open a character preview for the full 1080p
 - **Travel** — Turn off **Follow Actor** to inspect the path. For a fixed camera, [Precision mode](docs/FUSION_EN.md#recording-and-travel) uses the performer’s height and a measured floor segment.
 - <a id="unreal-engine-metahuman-live-streaming"></a>**Face** — [Transfer facial motion](docs/FUSION_EN.md#face) to compatible blendshapes or facial bones. Export a Live Link Face CSV for a MetaHuman workflow.
 - **Several performers** — [Assign characters](docs/FUSION_EN.md#several-performers) to separate tracks and export one or all of them.
-- **Several cameras** — [MAMMA](docs/FUSION_EN.md#synchronized-cameras) combines synchronized views. Its bundled GPU modules target NVIDIA compute capability 12.0. On other GPU architectures, this package supports single-camera capture. [Four-camera test](docs/TESTS.md#face-groups-and-cameras)
+- **Several cameras** — [MAMMA](docs/FUSION_EN.md#synchronized-cameras) combines synchronized views. The standard MAMMA source installer builds and verifies the native modules for the detected NVIDIA GPU (including RTX 30/40/50 targets); the bundled offline binaries remain CC 12.0 only. Other NVIDIA cards require compatible CUDA/PyTorch and sufficient memory. [GPU setup](docs/MAMMA.md#nvidia-rtx-304050-compatibility). [Four-camera test](docs/TESTS.md#face-groups-and-cameras)
 
 ## Known limitations
 

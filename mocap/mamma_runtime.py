@@ -81,7 +81,7 @@ def verify_engine(cfg):
         raise RuntimeError('MAMMA engine or configuration changed. Run Setup_MAMMA.cmd or revalidate the separately configured environment.')
 
 
-def configure(python, engine, root=ROOT, managed_id=None):
+def configure(python, engine, root=ROOT, managed_id=None, verified_arch=None):
     python, engine = Path(python).resolve(), Path(engine).resolve()
     for name in ENGINE_FILES:
         if not (engine/name).is_file():
@@ -97,6 +97,8 @@ def configure(python, engine, root=ROOT, managed_id=None):
     checked = json.loads(result.stdout.strip().splitlines()[-1])
     if checked['python'][:2] != [3, 11] or checked['packages'] != PACKAGES or not checked['cuda']:
         raise ValueError('The environment does not match the validated CUDA/Python MAMMA profile: '+str(checked))
+    if verified_arch is not None and '.'.join(map(str,checked['compute_capability'])) != verified_arch:
+        raise ValueError('CUDA device architecture changed after verification. The existing registration was preserved.')
     entry = dict(version=2, python=str(python), engine=str(engine), license_reviewed=True,
                  packages=PACKAGES, engine_files=snapshot(engine))
     if managed_id:entry.update(version=3,managed_id=managed_id,compute_capability=checked['compute_capability'])

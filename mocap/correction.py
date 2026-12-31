@@ -174,6 +174,17 @@ def sole_metrics(before,after,probabilities,active,anchors,segments,fps,preset,f
         short_contact_segments=int(sum(s['end']-s['start']<max(2,round(fps*.1)) for s in segments)))
 
 
+def full_lock_warnings(report, pelvis_offset):
+    """Warn only about measured full-strength support, not softened handoffs."""
+    error=report['full_lock_surface_error_max_m']
+    if error is not None and error>.01:
+        message='Some foot locks remain unresolved; inspect the result.'
+        if message not in report['warning']:
+            report['warning']=' '.join(filter(None,(report['warning'],message)))
+        if pelvis_offset:
+            report['warning']+=' Pelvis adjustment: maximum full-lock sole error %.1f cm; reduce the height offset to improve contact.' % (100*error)
+
+
 def ground_target(support_height,support,floor,fps):
     """Root Y offset that puts each frame's support surface on the floor.
 
@@ -747,12 +758,7 @@ def run(project,emit,result):
                 # Inspect the actual skinned support surface at full-strength
                 # frames separately from intentional preset boundary blends.
                 report.update(sole_metrics(before,after,probabilities,active,anchors,report['segments'],fps,preset,report['floor'],options['mode']))
-                locked=contact_strength(report['segments'],n,fps,preset)>=.999
-                if locked.any() and report['full_lock_surface_error_max_m']>.01:
-                    message='Some foot locks remain unresolved; inspect the result.'
-                    if message not in report['warning']:report['warning']=' '.join(filter(None,(report['warning'],message)))
-                if options['pelvis_offset'] and locked.any() and report['full_lock_surface_error_max_m']>.01:
-                    report['warning']+=' Pelvis adjustment: maximum full-lock sole error %.1f cm; reduce the height offset to improve contact.' % (100*report['full_lock_surface_error_max_m'])
+                full_lock_warnings(report,options['pelvis_offset'])
                 if report['contact_sole_penetration_over_1cm']:
                     report['warning']=' '.join(filter(None,(report['warning'],
                         'Some contact sole patches penetrate the correction floor by over 1 cm; inspect the result.')))

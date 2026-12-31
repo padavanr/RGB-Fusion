@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "date": "2026-12-25",
+  "date": "2026-12-31",
   "purpose": "RGB Fusion source snapshot. The standalone Windows archive includes the runtime files, models and character assets.",
-  "version": "5.1.6",
+  "version": "5.1.7",
   "files": [
     {
       "path": ".gitattributes",
@@ -21,8 +21,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 16752,
-      "sha256": "00ce9ac4b7244781fc8dc31ecc6c895a9beb0e53939cd09874d063c39e7a80fe"
+      "bytes": 17791,
+      "sha256": "613ea9268f062e267d4725d12f466f5da6060e89f11e8d4ffdc16e27528ae063"
     },
     {
       "path": "RGBMoCap.cmd",
@@ -46,8 +46,8 @@
     },
     {
       "path": "Setup_MAMMA.cmd",
-      "bytes": 993,
-      "sha256": "88497b4d4d25176a713a7eb98b2d84c5097e4d08f35e3aed046e84fcccc01ba4"
+      "bytes": 1226,
+      "sha256": "cb060647e8bb14a7cbd916deb356866c71e75dec12cf446b3cdcaaf75e4ff321"
     },
     {
       "path": "Setup_MoSE3.cmd",
@@ -246,23 +246,23 @@
     },
     {
       "path": "docs/FUSION_EN.md",
-      "bytes": 30370,
-      "sha256": "eb677b7fa2c730132ab406ef90000f4bd973cdfcf1c300a57a50d624ab9fb567"
+      "bytes": 30544,
+      "sha256": "32431c2f0f29f3452d3c04b18e5abb7549e2afb8348578a5f5bbf925699f5f0d"
     },
     {
       "path": "docs/FUSION_RU.md",
-      "bytes": 57907,
-      "sha256": "0e5e2757951e3f34af95b562693b46c0f8b40a80e1c4c67b22711c6e21d9679e"
+      "bytes": 58271,
+      "sha256": "2c39d7491fcb712742acc5b3b0c3731034228561cc8a171710150bf1afe03943"
     },
     {
       "path": "docs/FUSION_UPDATES.md",
       "bytes": 15428,
-      "sha256": "99b67bce3c350d8eaec28202b5f086af3a59e97d8fea3d7f0f0526bc514ee3e4"
+      "sha256": "c21f77e39e545fc7e5f4b09a14bfeb2eca582d387d74fe35fd169d8cc14d436f"
     },
     {
       "path": "docs/MAMMA.md",
-      "bytes": 28427,
-      "sha256": "8cba56c638601efde9e98148c8f5f6ec9680bc1f356afd006954285e058303e1"
+      "bytes": 30389,
+      "sha256": "0463635d807b6c552adff41e7fdaddfeac3e1d0a8aa63dfa5f2843368eafce49"
     },
     {
       "path": "docs/PERFORMANCE.md",
@@ -271,8 +271,8 @@
     },
     {
       "path": "docs/PUBLIC_BETA.md",
-      "bytes": 5079,
-      "sha256": "962b466b01c85d4ded0a525494707d9bf4e69c880270d0e79025d6941e2ccb31"
+      "bytes": 5167,
+      "sha256": "14e13bfb409dc984bbc3ec2cf673ccb385b7e618574370f96f2e0efcec749a4d"
     },
     {
       "path": "docs/REFERENCES.md",
@@ -308,6 +308,11 @@
       "path": "docs/RELEASE_5_1_6.md",
       "bytes": 5883,
       "sha256": "90be68070c9c4a290301389e5b2842003d6f118b71070dc27311a8c2e4702b0c"
+    },
+    {
+      "path": "docs/RELEASE_5_1_7.md",
+      "bytes": 2664,
+      "sha256": "7fc01a8dcb71028431922a1416168fff15b842946e7606d24e33373b9099cec7"
     },
     {
       "path": "docs/TESTS.md",
@@ -561,8 +566,8 @@
     },
     {
       "path": "docs/models/README.md",
-      "bytes": 7383,
-      "sha256": "30acabd833dcb5d5dea5f07904b85d2d48b6ea030e8a36e8c4d4816d78b0310d"
+      "bytes": 7491,
+      "sha256": "e63e42d57dc3ecd79d23ea3ad644f8c6a25ce0bb4b841c7485597d930b5e67ef"
     },
     {
       "path": "docs/models/SAM31.md",
@@ -626,8 +631,8 @@
     },
     {
       "path": "installer/OfflineStart.txt",
-      "bytes": 2143,
-      "sha256": "a6cbcf57e712add76752ddbd599032c156dfa943f08bbafaea2303e32ac44385"
+      "bytes": 2290,
+      "sha256": "c200b98814c6f97e09bf6c1c90fcd3ec9d253427d21bf212c8dc5b36de27c226"
     },
     {
       "path": "installer/Setup.cs",
@@ -643,6 +648,11 @@
       "path": "installer/Start here.txt",
       "bytes": 3136,
       "sha256": "3c0d3dbafb853dea4ef194c760a68391fad371437ebdf8b9e5b150b4f0691e61"
+    },
+    {
+      "path": "installer/accelerator-directml-lock.json",
+      "bytes": 3025,
+      "sha256": "e6be84aa7afa354a2e2a55f06c5806395a147067e165e700f028865ca8bef91b"
     },
     {
       "path": "installer/camera-alignment.json",
@@ -1456,8 +1466,8 @@
     },
     {
       "path": "installer/verify_mamma.py",
-      "bytes": 3557,
-      "sha256": "eb6ccb88905e686d91ef46449f23644ab539ec890ae5b77bd4f9ce60aa55f454"
+      "bytes": 3781,
+      "sha256": "db44107a5cd2e0fda2d22af40790be4ec4bafa934de43b9e82d3ee09301e3615"
     },
     {
       "path": "installer/verify_prompthmr.py",
@@ -1487,7 +1497,12 @@
     {
       "path": "mocap/__init__.py",
       "bytes": 100,
-      "sha256": "e3859f57a15b0d696fb0f77e9525e1b3cd18e652a74cf0c57d57a4d78c345303"
+      "sha256": "8e2b8cefc5bb847704722b423eea4ea4d6804eab3feeef4288a62ed60518c0f7"
+    },
+    {
+      "path": "mocap/accelerator_probe.py",
+      "bytes": 17679,
+      "sha256": "5692e18608ebe186fbf9f2ee526b980d2b2d02f7c911f90294317f7352f2e539"
     },
     {
       "path": "mocap/anatomical_ik.py",
@@ -1721,13 +1736,28 @@
     },
     {
       "path": "mocap/correction.py",
-      "bytes": 52517,
-      "sha256": "15ba2b2380882766ce1819b8df078b7a5c3d1802df19f17aa74b507bd61f55d6"
+      "bytes": 52502,
+      "sha256": "54376f78053a64441dfaea436df7e132debb1cf0871c05e4637a70da41bb855e"
     },
     {
       "path": "mocap/correction_settings.py",
       "bytes": 3852,
       "sha256": "11e4f3b25391a661dc50411f50d509548d08019b39b000a03930ca52834c2a8d"
+    },
+    {
+      "path": "mocap/cpu_capture_ui.py",
+      "bytes": 21541,
+      "sha256": "2441fa4bdfdcba52bb838170f5379f7d3966fdfdd6abeb7b7c62d9e4fdb38f85"
+    },
+    {
+      "path": "mocap/cpu_landmark_bvh.py",
+      "bytes": 14003,
+      "sha256": "a3432304a7a40a83825a57d69bc766f3167e2ee7b99c0e2823004421b999149f"
+    },
+    {
+      "path": "mocap/device_capabilities.py",
+      "bytes": 13351,
+      "sha256": "66e19df54c80732b34decdb5ba25ad18eb0bb46a91fec51a31f66588bd5b696f"
     },
     {
       "path": "mocap/diagnostics.py",
@@ -1746,8 +1776,8 @@
     },
     {
       "path": "mocap/exmr_backend.py",
-      "bytes": 21059,
-      "sha256": "b9d6432592a91c4c3774a8aadef925264ea4cfc0dfbde27c904e69d5c1ea11c0"
+      "bytes": 33247,
+      "sha256": "c7ebb90a9aa9b965bcc2d4aa3f951f9cdee2f15bca9c33488ed7bc590e583b8d"
     },
     {
       "path": "mocap/exmr_camera.py",
@@ -1951,8 +1981,8 @@
     },
     {
       "path": "mocap/flow_backend.py",
-      "bytes": 36976,
-      "sha256": "f6137e2bf04312570e1ca9a9c2acc57702e9cd3e339955fbfd85f9e6021d59dc"
+      "bytes": 38778,
+      "sha256": "36b0d22acc64ea2e5fa190da71f34b8dd65338731030685185a285759487a46c"
     },
     {
       "path": "mocap/flow_camera.py",
@@ -2030,6 +2060,11 @@
       "sha256": "5ce6cb19edfb4c3398afa382c2e1f0d235c55c2a3def17841dd4ea9d5c3a8234"
     },
     {
+      "path": "mocap/full_motion_acceptance.py",
+      "bytes": 21165,
+      "sha256": "b31269064b79f6ddfa8ddcde5120d52867920cbbe5cae068d0b5fb0533196b38"
+    },
+    {
       "path": "mocap/fusion_about.py",
       "bytes": 2727,
       "sha256": "c95f58e7893b9d171fa48011b5e6602a25d733eaa087b7d07307a71748d2c0fd"
@@ -2097,7 +2132,7 @@
     {
       "path": "mocap/fusion_updates.py",
       "bytes": 30043,
-      "sha256": "486c6a2ce3111d37b16f9503bfae7a148ec1830885fbbe5e90a206225ca62f38"
+      "sha256": "32bf50aea0d39ba644e17fae9ca535980863a1931395e5085333776b8cb71ee1"
     },
     {
       "path": "mocap/fusion_worker.py",
@@ -2126,18 +2161,18 @@
     },
     {
       "path": "mocap/gemx_models.py",
-      "bytes": 2105,
-      "sha256": "c48bc25961c279f9b361f91595885515ca9592f8feb188f1ce241dcb536a8d72"
+      "bytes": 2600,
+      "sha256": "112690f6e49ba200e61e66158faecb4fd664076b182d44b94e39b209c334a0ec"
     },
     {
       "path": "mocap/gemx_options.py",
-      "bytes": 939,
-      "sha256": "e04c9d94fc23f38b7c027e57ebd355e1c5ccd98798c24364358c23a8663bf360"
+      "bytes": 2001,
+      "sha256": "c1a144bc9092ec31c2a9d89613e34e543f92b5c1c2d3de7656340162b5058407"
     },
     {
       "path": "mocap/gemx_pipeline.py",
-      "bytes": 17166,
-      "sha256": "096a77e14a9dc09df04e5d5b786d7d3838fce6987fa775557d26feae36c34e6c"
+      "bytes": 20164,
+      "sha256": "2ef1d93bb771c291954a6e788b0722f0da2c4e9e4e473ba3d17a7560a1c6164c"
     },
     {
       "path": "mocap/gemx_result.py",
@@ -2155,6 +2190,11 @@
       "sha256": "6266de14690c08f7311cd4c04d3bb1f77b0e0264269023f3324cae0ec8225edd"
     },
     {
+      "path": "mocap/gemx_selection_ui.py",
+      "bytes": 3289,
+      "sha256": "e40f6643459b251f740b00b67ddb6d199e3029723bd0837e2e1119053cc8a3da"
+    },
+    {
       "path": "mocap/gemx_skeleton_export.py",
       "bytes": 6265,
       "sha256": "5363a866cedae53242c0386bada54f034667de3bad8485b262b917698d52211f"
@@ -2165,9 +2205,14 @@
       "sha256": "e12248c0a4b7b860655cb1b0f2d9a94174dd87acae8eed3d0fbb8c93b263f696"
     },
     {
+      "path": "mocap/gemx_tracking.py",
+      "bytes": 9896,
+      "sha256": "c3c2d8240d4a8baab1748ba821c7abb47a58ef80ac256a8f4f70d51077a63493"
+    },
+    {
       "path": "mocap/gemx_ui.py",
-      "bytes": 5555,
-      "sha256": "3895f2f5bd4258288957285045cd693a4af572e1ec71fa483a7c9baa85171331"
+      "bytes": 11931,
+      "sha256": "c9a377a0bb438504d261410a059c443827f49ceac2fef088b399c6a095070ebb"
     },
     {
       "path": "mocap/gpu_offload.py",
@@ -2176,8 +2221,8 @@
     },
     {
       "path": "mocap/gui.py",
-      "bytes": 151268,
-      "sha256": "cbdb002309e0988af03ae3164cee7c3ec9470cda1feeca6e5eb63b2f53dff1fa"
+      "bytes": 153913,
+      "sha256": "498f93e54808d309ab9052d5bdddc11b8c376bfd0b24e8d415c2bf844991ded8"
     },
     {
       "path": "mocap/gvhmr_attention.py",
@@ -2206,8 +2251,8 @@
     },
     {
       "path": "mocap/handflow_engine.py",
-      "bytes": 11206,
-      "sha256": "7d1061f7f56e6c47a7a9660979616fb751dd8da36f39f0f4ed72a3b81135e04d"
+      "bytes": 12583,
+      "sha256": "748bf44565a382bf51fb19c2369e57d0f053838340c34be0c41927c40fcecba3"
     },
     {
       "path": "mocap/handle_grip.py",
@@ -2336,8 +2381,8 @@
     },
     {
       "path": "mocap/mamma_runtime.py",
-      "bytes": 5913,
-      "sha256": "5f442065959f6a160d0b1e2280f98c62bb5dc66161dc326aefb4b34edcdf9ee1"
+      "bytes": 6159,
+      "sha256": "57ce6050e993c3d0aafb0f1ca0ea43fbeb802ddd95462b031c9ce02b4806a615"
     },
     {
       "path": "mocap/mamma_sam_frames.py",
@@ -2356,8 +2401,8 @@
     },
     {
       "path": "mocap/mamma_ui.py",
-      "bytes": 40504,
-      "sha256": "8af4ab1b389138b299e21fc9d4688735fa149aa33188ce47634c480ae6a9d3c3"
+      "bytes": 40749,
+      "sha256": "04a8e8863d851229dfb2b573ab0c139996933a9a01b5a79f7eb095346d17054f"
     },
     {
       "path": "mocap/mannequins.py",
@@ -2596,13 +2641,13 @@
     },
     {
       "path": "mocap/project_workspace.py",
-      "bytes": 11225,
-      "sha256": "7656d893c17166e6a2767a9fd97c93b96369035b142574f232a22716a0b21913"
+      "bytes": 16202,
+      "sha256": "9dad9a2b0cab1ab77b6764a00ae285ef205e844deb00bffc46fcf1f6006d3a09"
     },
     {
       "path": "mocap/project_workspace_ui.py",
-      "bytes": 28183,
-      "sha256": "a0523246ad00731f9f3a5480fa4b44d0a4fccab1acc84be026ce37ccdea267db"
+      "bytes": 28646,
+      "sha256": "08263ce406a542ea85d41ea0b9e98674425c86f2030f1eea64fe7481453c8033"
     },
     {
       "path": "mocap/prompthmr_cache.py",
@@ -2996,8 +3041,8 @@
     },
     {
       "path": "mocap/retarget/fusion_knee.py",
-      "bytes": 7828,
-      "sha256": "cb817cf49a3267bee947b2e9d54da8656d94259a64a3073a7248686239f609ed"
+      "bytes": 8498,
+      "sha256": "4a6181d1744098a0dbd3d749e7e34c7a95bdd6b35f7e515ede3ac68438f3fdac"
     },
     {
       "path": "mocap/retarget/fusion_palm.py",
@@ -3627,7 +3672,7 @@
     {
       "path": "pyproject.toml",
       "bytes": 337,
-      "sha256": "3ccbdc3cad61987cd562ec7f1d78ccc7f2dbe5c91738d218c4c2e639e52a1392"
+      "sha256": "041cb81df63f3f3b26c3bd9130af241aa07196647d6d6b246cbbdab23cff9688"
     },
     {
       "path": "requirements-build.txt",
@@ -3793,6 +3838,101 @@
       "path": "tests/test_full_body_ik.py",
       "bytes": 7122,
       "sha256": "a0e81974921421f627e81a39c50801aec7f47bfa5bdd218045447bc527c26e26"
+    },
+    {
+      "path": "tests/test_fusion_20261229_accel_probe.py",
+      "bytes": 8986,
+      "sha256": "8eed31f72f19a849f2e51de6c10093d5d70c7b29a380985c197d84d6cc6f6da5"
+    },
+    {
+      "path": "tests/test_fusion_20261229_cpu_bvh.py",
+      "bytes": 10756,
+      "sha256": "691d53dcf07c5d132d3a0839ad403802994658768c0ad35c7289fee4223e1082"
+    },
+    {
+      "path": "tests/test_fusion_20261229_cpu_lite_ui.py",
+      "bytes": 6334,
+      "sha256": "3491f3cad1e3dab2eb2e7d7449f8d64717e86c7093b64377efe4ba8fc86c5c76"
+    },
+    {
+      "path": "tests/test_fusion_20261229_cross_gpu.py",
+      "bytes": 7433,
+      "sha256": "ad0eed425233ee2c3ccecad19c940257f8b51d6c5904a07a11ef1e612291e9e7"
+    },
+    {
+      "path": "tests/test_fusion_20261229_cuda.py",
+      "bytes": 8924,
+      "sha256": "b1197219a004827c0e80852e2c82e4c7053021b524028ab546d902f6008754e3"
+    },
+    {
+      "path": "tests/test_fusion_20261229_cuda_arch_inventory.py",
+      "bytes": 2955,
+      "sha256": "e5db65f6f5eac5702c00cd8f5448412836dcfd564874aa490001d680517dab53"
+    },
+    {
+      "path": "tests/test_fusion_20261229_deep_quality.py",
+      "bytes": 5927,
+      "sha256": "5a098bb1db18dfd396fac49ca46a60a52cc4f69bbc82d74d8aad807fc36e6ce6"
+    },
+    {
+      "path": "tests/test_fusion_20261229_deep_workflow.py",
+      "bytes": 12307,
+      "sha256": "9bb2dc15ab95a35b6a583166e3fa23de89940154b6a1aca21d42a57c21bcf007"
+    },
+    {
+      "path": "tests/test_fusion_20261229_exmr_full.py",
+      "bytes": 19879,
+      "sha256": "f0a53041b7950ad1f3d8b841284c94dc1ebdd22a2dbc82690ea12cdab6dc8e11"
+    },
+    {
+      "path": "tests/test_fusion_20261229_flow_legacy_gpu.py",
+      "bytes": 8915,
+      "sha256": "9e2ae38a8120157f55ad8531a8ac0a35ede67dce10987677b756e46b8b47670c"
+    },
+    {
+      "path": "tests/test_fusion_20261229_full_motion.py",
+      "bytes": 7338,
+      "sha256": "a29d6d6ab3cf42735007b197b914380de205a00f607597768956be1b56df9450"
+    },
+    {
+      "path": "tests/test_fusion_20261229_gemx_selection.py",
+      "bytes": 14209,
+      "sha256": "47ed98c054c51c0c4f8df3ee3b84730668832a16027b4cc45684fee27756f8b5"
+    },
+    {
+      "path": "tests/test_fusion_20261229_gemx_selection_ui.py",
+      "bytes": 7559,
+      "sha256": "f7231c6f62d259daf9bdb2b2a796acd3a89482bc2ea478c873ab71926db4ac5f"
+    },
+    {
+      "path": "tests/test_fusion_20261229_native_geometry_hands.py",
+      "bytes": 9635,
+      "sha256": "7be01207beec68fbd08ee3374cf54b320c023c514c55f4061d3675ef4e27c9df"
+    },
+    {
+      "path": "tests/test_fusion_20261229_nvidia.py",
+      "bytes": 11780,
+      "sha256": "ca04e87da5dcaf2a37140a91419c0969d0287c7348631ee8af50bba552a6b376"
+    },
+    {
+      "path": "tests/test_fusion_20261229_oom.py",
+      "bytes": 12748,
+      "sha256": "18ba67fad625ea8e56a83bad29720d79b90f2b838f71c09d5aca7dc477a51e11"
+    },
+    {
+      "path": "tests/test_fusion_20261229_quality.py",
+      "bytes": 5937,
+      "sha256": "ee0d60e46716d863f851c42972a01bd7d8306dc3299c5abdd922f39aefa75465"
+    },
+    {
+      "path": "tests/test_fusion_20261229_upstream.py",
+      "bytes": 3401,
+      "sha256": "701c6395e817bbe7da7730344df16c4757adb4e13a01cb182f0f0a1d602e1ab1"
+    },
+    {
+      "path": "tests/test_fusion_20261229_workflow.py",
+      "bytes": 8123,
+      "sha256": "9f5eb706292fe9fea9fd7bc42253108309c80d3cab28b636463d961572bd0875"
     },
     {
       "path": "tests/test_fusion_about.py",
@@ -15105,6 +15245,11 @@
       "sha256": "f5f4cebcc4735d35b55653787673032736c7fdf4966c4adbd2cc490b927f468b"
     },
     {
+      "path": "tools/mamma_cuda_arch.py",
+      "bytes": 2766,
+      "sha256": "513f1f67ed1cddd458bf2c73444a365f6b4f7d6b25972ba23ccf8c970b2153f3"
+    },
+    {
       "path": "tools/optional_support.py",
       "bytes": 1684,
       "sha256": "7dad2e2ad849cf838079e05267ff937d8495963e0b0b458ad8df9c271424f0b2"
@@ -15117,7 +15262,7 @@
     {
       "path": "tools/package_public_beta.py",
       "bytes": 6293,
-      "sha256": "b2fad06b1438c65b99b0acb3bb0c59e61501011bf61c4a5b8b1de452b7d916e2"
+      "sha256": "4f27efc94a9b878e16c31c0827fabf7c32c364e7099334c625958531fe79fe1d"
     },
     {
       "path": "tools/package_unreal_plugin.py",
@@ -15136,8 +15281,8 @@
     },
     {
       "path": "tools/portable_mamma.py",
-      "bytes": 9834,
-      "sha256": "9f9ad40d21dd7f0fb329abfa225daa032e99e7ae0eea4d0edcb81acbe366a63c"
+      "bytes": 10303,
+      "sha256": "7e554921dc72dcc544c0fcc227784dd96e0b6e3846a42e2705f73399887a66fe"
     },
     {
       "path": "tools/prepare_fusion_presets.py",
@@ -15153,6 +15298,11 @@
       "path": "tools/prepare_upstream.py",
       "bytes": 6223,
       "sha256": "b728a4d08bf1370e5dc0efb6a4849736746e392e4b32acce2fefdea95722e297"
+    },
+    {
+      "path": "tools/qa_full_gpu.py",
+      "bytes": 19969,
+      "sha256": "0f20359c248a83e963a6b097cabd0b5a17a5b7bc29094fe07f3a2a369a639dee"
     },
     {
       "path": "tools/read_ue5_mannequin.py",
@@ -15196,8 +15346,8 @@
     },
     {
       "path": "tools/setup_mamma.py",
-      "bytes": 13387,
-      "sha256": "8826126710640bd686a3d6b9d8f785883bfc3552e17fbd9b71cc33bb8136a087"
+      "bytes": 14339,
+      "sha256": "66591f60d0ecd7532e13ef133e202fe26870929ca92ceb70fc13ecaebfc62150"
     },
     {
       "path": "tools/setup_mose3.py",

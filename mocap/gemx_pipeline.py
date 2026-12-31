@@ -21,6 +21,7 @@ def emit(kind, **values):
 
 
 def evaluate(engine, parameters, project, torch, np):
+    from .compute_policy import retry_cuda
     def batch(first, stop, neutral=False):
         args = {}
         for name, value in parameters.items():
@@ -32,7 +33,7 @@ def evaluate(engine, parameters, project, torch, np):
             result = engine.body_model(**args, pose2rot=True, apply_correctives=True, repose_to_bind_pose=True)
         return (result['transforms'][:, 1:].cpu().numpy(), result['vertices'].cpu().numpy())
 
-    rest, neutral = batch(0, 1, neutral=True)
+    rest, neutral = retry_cuda(lambda _: batch(0, 1, neutral=True), 1, lambda _: None)
     rest = rest[0]
     layer = engine.body_model.runtime
     names = layer.public_joint_names
@@ -54,11 +55,22 @@ def evaluate(engine, parameters, project, torch, np):
     try:
         mesh = np.lib.format.open_memmap(project / MESH, 'w+', dtype='float32', shape=(n, VERTEX_COUNT, 3))
         lowest = np.empty(n, dtype=np.float32)
-        for first in range(0, n, 16):
-            stop = min(n, first + 16)
-            world, vertices = batch(first, stop)
+        first, limit = 0, 16
+        while first < n:
+            requested = min(limit, n-first)
+            actual = requested
+            def resize(size):
+                nonlocal actual, limit
+                actual = limit = size
+                emit('info', message=f'Retrying native SOMA geometry with {size} frames per batch')
+            # Geometry is frame-independent. Reduce only the materialization
+            # batch; never discard frames, bones, correctives or precision.
+            world, vertices = retry_cuda(lambda size: batch(first, first+size), requested, resize)
+            stop = first + actual
             rotation = world[..., :3, :3]
-            if (not np.isfinite(world).all() or not np.isfinite(vertices).all()
+            if (world.shape != (actual, JOINT_COUNT, 4, 4)
+                    or vertices.shape != (actual, VERTEX_COUNT, 3)
+                    or not np.isfinite(world).all() or not np.isfinite(vertices).all()
                     or not np.allclose(rotation @ rotation.swapaxes(-1, -2), np.eye(3), atol=1e-4)
                     or not np.allclose(np.linalg.det(rotation), 1., atol=1e-4)):
                 raise ValueError('GEM-X produced invalid native pose or geometry.')
@@ -66,6 +78,7 @@ def evaluate(engine, parameters, project, torch, np):
             mesh[first:stop] = vertices
             lowest[first:stop] = vertices[:, :, 1].min(axis=1)
             emit('progress', current=stop, total=n, message='Evaluating native SOMA bones and surface')
+            first=stop
         # GEM-X places the first pelvis at the origin. Use a single estimated
         # floor offset for the entire clip, preserving all relative motion.
         vertical_offset = -float(np.percentile(lowest, 5))
@@ -93,11 +106,13 @@ def smooth(engine, parameters, level, torch):
 
 def reconstruct(request, cfg):
     from .compute_policy import configure_worker_cpu, gpu_memory_fraction, retry_cuda
-    from .gemx_options import options as gemx_options
+    from .gemx_options import options as gemx_options, track_reference
     from .memory_mode import effective_mode
-    from .models import BY_KEY, missing
+    from .models import BY_KEY, missing, ready
+    from .gemx_models import reconstruction_keys
+    from .gemx_tracking import resolve_track, selected_actor
     from .paths import HOME
-    from .project_workspace import create, media_path, read, set_active
+    from .project_workspace import child as workspace_child, create, media_path, read, set_active
     from .video import executable, probe
 
     threads = configure_worker_cpu('gemx_reconstruct')
@@ -129,10 +144,22 @@ def reconstruct(request, cfg):
             or not math.isfinite(offset) or not 0 <= local_start < end-offset <= source['duration'] + .002 or not 4 <= length <= 1800
             or end-start > 60.001):
         raise ValueError('Select 4–1,800 frames at 30 fps, up to 60 seconds, within the video.')
-    if missing('gemx_assets'):
-        raise ValueError('Prepare the required GEM-X files in Model Manager.')
-    model_keys = ('gemx_pose', 'gemx_observations', 'gemx_motion', 'gemx_stats', 'gemx_detector',
-                  'gemx_soma_neutral', 'gemx_soma_rig', 'gemx_soma_transforms', 'gemx_soma_correctives')
+    ref = job.get('sam31', options.get('sam31'))
+    if options.get('sam31') is not None and ref != options['sam31']:
+        raise ValueError('Conflicting saved SAM 3.1 actor selection.')
+    selection = resolve_track(root, ref, video, start, end, interpolation) if ref is not None else None
+    if selection is not None:
+        # Keep the choice relocatable in both the result and workspace settings.
+        options['sam31'] = track_reference(dict(ref, project=workspace_child(root, ref['project']).relative_to(root).as_posix()))
+    track = None
+    model_keys = reconstruction_keys(selection is not None)
+    if selection is None:
+        if missing('gemx_assets'):
+            raise ValueError('Prepare the required GEM-X files in Model Manager.')
+    else:
+        if any(not ready(BY_KEY[key]) for key in model_keys):
+            raise ValueError('Prepare the required GEM-X files in Model Manager.')
+        length = selection.frames
     models = {key: BY_KEY[key].path.resolve() for key in model_keys}
     inputs = {path: file_stat(path) for path in [video, *models.values()]}
     for key, path in models.items():
@@ -159,7 +186,9 @@ def reconstruct(request, cfg):
                    '-map', '0:v:0', '-vf', filters,
                    '-frames:v', str(length), '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p',
                    '-threads', '2', '-an', '-movflags', '+faststart', str(clip)]
-        if interpolation:
+        if selection is not None:
+            selection.copy_clip(clip)
+        elif interpolation:
             convert(video, clip, local_start, length, layout='pad', emit=emit)
         else:
             child = subprocess.run(command, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -167,6 +196,9 @@ def reconstruct(request, cfg):
                 raise ValueError('Cannot prepare working video: ' + child.stderr[-1000:].decode('utf-8', 'replace'))
         media = probe(clip)
         frames = media['frames']
+        if selection is not None:
+            track = selection.actor(media)
+            emit('info', message=f"SAM 3.1: using selected Person {selection.origin['person']} without YOLOX")
         if abs(media['fps'] - FPS) > .001 or not max(4, length - 1) <= frames <= length:
             raise ValueError(f'Could not prepare the 30 fps trim: expected {length} frames, got {frames} at {media["fps"]:.3f} fps.')
         if frames < length:
@@ -177,7 +209,7 @@ def reconstruct(request, cfg):
         os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', WARP_CACHE_PATH=str(cache))
         import numpy as np
         import torch
-        from gem.inference.body_video import build_body_conditions, load_body_video_config
+        from gem.inference import body_video
         from gem.inference.motion import load_predictor, run_motion
         from gem.inference.video import VideoFrames
         from gem.motion.geometry import MotionGeometry
@@ -187,22 +219,24 @@ def reconstruct(request, cfg):
         torch.set_num_threads(threads)
         free, total = torch.cuda.mem_get_info()
         torch.cuda.set_per_process_memory_fraction(gpu_memory_fraction(free, total))
-        config = load_body_video_config(cfg['engine'] / 'docs/configs/body_video_native77.yaml')
+        config = body_video.load_body_video_config(cfg['engine'] / 'docs/configs/body_video_native77.yaml')
         for section, key in (('pose', 'gemx_pose'), ('observations', 'gemx_observations'),
                              ('detector', 'gemx_detector'), ('motion', 'gemx_motion')):
-            config[section]['checkpoint'] = str(models[key])
+            config[section]['checkpoint'] = str(models[key]) if key in models else None
         config['camera']['mode'] = 'static'
         config['motion']['stats'] = str(models['gemx_stats'])
 
         def progress(message):
+            if track is not None and message == 'Detecting and tracking the primary person':
+                message = 'Using the selected SAM 3.1 person track'
             emit('progress', current=0, total=0, message=message)
 
         def infer(batch):
             for section in ('pose', 'observations'):
                 config[section]['batch_size'] = batch
             emit('info', message=f'GEM-X · fixed camera · image batch {batch} · {length} frames')
-            with VideoFrames(clip) as frames:
-                sequence, tracks, _ = build_body_conditions(frames, config, device='cuda', progress=progress)
+            with VideoFrames(clip) as frames, selected_actor(body_video, track):
+                sequence, tracks, _ = body_video.build_body_conditions(frames, config, device='cuda', progress=progress)
             progress('Predicting native temporal SOMA motion')
             predictor = load_predictor(config['motion']['checkpoint'], config['motion'],
                                        stats_path=config['motion']['stats'], device='cuda')
@@ -214,6 +248,8 @@ def reconstruct(request, cfg):
         parameters, face_boxes, observed = retry_cuda(infer, batch, lambda value: progress(f'Retrying GEM-X with image batch {value}'))
         if face_boxes.shape == (length,4) and observed.shape == (length,):
             np.savez_compressed(project/'gemx_face_boxes.npz',boxes=face_boxes,observed=observed)
+        elif selection is not None:
+            raise ValueError('Selected GEM-X actor tracking was not preserved.')
         shapes = {'global_orient': 3, 'body_pose': 228, 'transl': 3,
                   'identity_coeffs': 128, 'scale_params': 57}
         if set(parameters) != set(shapes):
@@ -251,6 +287,15 @@ def reconstruct(request, cfg):
                      pipeline=dict(model='gemx', result='initial'), gemx_options=options, workspace_root='../../..')
         if interpolation:
             state['interpolation'] = interpolation
+        tracking = {}
+        if selection is not None:
+            selection.verify()
+            if sha256(clip) != selection.origin['clip_sha256']:
+                raise ValueError('SAM 3.1 working video changed during reconstruction.')
+            state['source_sha256'] = selection.origin['source_sha256']
+            state['gemx_tracking'] = dict(selection.origin,
+                                         boxes_sha256=sha256(project/'gemx_face_boxes.npz'))
+            tracking['tracking'] = state['gemx_tracking']
         atomic_json(project / 'project.json', state)
         atomic_json(project / RECEIPT, dict(version=1, frames=length, fps=FPS,
                     skeleton='soma-native77', virtual_root='omitted',
@@ -258,7 +303,7 @@ def reconstruct(request, cfg):
                     geometry='soma-mid-correctives', camera='assumed-static',
                     vertical_offset_m=vertical_offset,
                     runtime=cfg['identity'], models={key: BY_KEY[key].expected_sha256 for key in model_keys},
-                    outputs={name: file_stat(project / name) for name in FILES}))
+                    outputs={name: file_stat(project / name) for name in FILES}, **tracking))
         set_active(root, 'gemx', project, settings={'gemx_options': options})
         finished = True
         result = 'initial'

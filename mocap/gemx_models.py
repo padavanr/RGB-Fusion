@@ -14,6 +14,15 @@ INSTRUCTIONS = {
 }
 
 
+
+def reconstruction_keys(using_selected_track=False):
+    # Preserve the default dependency and verification order. A precomputed
+    # track skips only YOLOX; Native77 observations and motion remain required.
+    keys = ('gemx_pose', 'gemx_observations', 'gemx_motion', 'gemx_stats', 'gemx_detector',
+            'gemx_soma_neutral', 'gemx_soma_rig', 'gemx_soma_transforms', 'gemx_soma_correctives')
+    return tuple(key for key in keys if not using_selected_track or key != 'gemx_detector')
+
+
 def download_model(key, progress):
     import shutil
     from tempfile import TemporaryDirectory

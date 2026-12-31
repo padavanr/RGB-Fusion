@@ -5,7 +5,12 @@ import base64
 import hashlib
 import importlib.metadata as metadata
 import json
+import math
 import sys
+
+
+def within(error, limit):
+    return math.isfinite(error) and 0 <= error <= limit
 
 
 def verify(lock):
@@ -26,10 +31,10 @@ def verify(lock):
     _,reference,_=trimesh.proximity.closest_point_naive(mesh,pts.detach().cpu().numpy()[0])
     error=float(numpy.max(numpy.abs(distance.detach().cpu().numpy()[0]-reference**2)))
     distance.sum().backward();gradient_error=float((pts.grad-2*(pts.detach()-closest)).abs().max())
-    if error>2e-6 or gradient_error>2e-6 or indices.min()<0 or indices.max()>=len(mesh.faces):raise RuntimeError('SDF CUDA validation failed.')
+    if not within(error,2e-6) or not within(gradient_error,2e-6) or indices.min()<0 or indices.max()>=len(mesh.faces):raise RuntimeError('SDF CUDA validation failed.')
     probes=torch.tensor([[[0.,0.,0.],[2.,0.,0.]]],device='cuda')
     winding=solid_angles_cuda.solid_angles_cuda(probes,tri,1e-8).sum(-1)/(4*torch.pi)
-    if abs(abs(float(winding[0,0]))-1)>1e-4 or abs(float(winding[0,1]))>1e-4:raise RuntimeError('SDF winding validation failed.')
+    if not within(abs(abs(float(winding[0,0]))-1),1e-4) or not within(abs(float(winding[0,1])),1e-4):raise RuntimeError('SDF winding validation failed.')
     mask=torch.zeros((1,1,8,8),device='cuda',dtype=torch.uint8);mask[:,:,2:4,2:4]=1
     from sam2.utils.misc import get_connected_components
     labels,areas=get_connected_components(mask)
@@ -49,6 +54,7 @@ def verify(lock):
             checked+=1
     return dict(python=sys.version.split()[0],packages=len(lock['packages'])+2,verified_files=checked,
         gpu=torch.cuda.get_device_name(),cuda=torch.version.cuda,
+        cuda_device_arch='.'.join(map(str,torch.cuda.get_device_capability())),
         sdf_error=error,sdf_gradient_error=gradient_error,sam2_components=True)
 
 

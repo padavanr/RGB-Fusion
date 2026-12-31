@@ -703,6 +703,8 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         attach(self)
         from .fusion_about import add_credits
         add_credits(self)
+        from .cpu_capture_ui import attach as attach_cpu_lite
+        attach_cpu_lite(self)
         if video:
             self.load_video(video)
 
@@ -1171,15 +1173,11 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         from .project_storage import project_to_open, source_video
         try:
             project, workspace = project_to_open(project)
-        except (OSError, ValueError) as error:
+            manifest = json.loads((project / "project.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError, AttributeError) as error:
             self.status.setText('Cannot open project: '+str(error));return False
-        from .motion_tools import require_supported_project, UnsupportedMotionTool
-        try:
-            require_supported_project(project)
-        except UnsupportedMotionTool as error:
-            self.status.setText(str(error))
-            return False
-        manifest = json.loads((project / "project.json").read_text(encoding="utf-8"))
+        # Preflight validates the supported model and manifest shape before
+        # reading options or changing the currently open take.
         from .project_workspace import take_open_error
         pending=take_open_error(project,manifest)
         if pending:

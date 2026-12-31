@@ -1,6 +1,12 @@
 @echo off
 setlocal DisableDelayedExpansion
 cd /d "%~dp0"
+set "mamma_profile=device"
+if /I "%~1"=="--rtx30-40-50" set "mamma_profile=rtx30-40-50"
+if not "%~1"=="" if /I not "%~1"=="--rtx30-40-50" (
+  echo Usage: Setup_MAMMA.cmd [--rtx30-40-50]
+  exit /b 2
+)
 echo MAMMA optional runtime setup. Close RGB MoCap before continuing.
 echo This installs a separate Python 3.11 environment. Models are obtained separately.
 echo Allow about 18 GiB free for installation, excluding models and compiler tools.
@@ -16,7 +22,7 @@ if not exist "runtime\python.exe" (
   pause
   exit /b 1
 )
-"runtime\python.exe" -I -X utf8 -B tools\setup_mamma.py --accept-licenses
+"runtime\python.exe" -I -X utf8 -B tools\setup_mamma.py --accept-licenses --cuda-profile "%mamma_profile%"
 set "mamma_result=%errorlevel%"
 pause
 exit /b %mamma_result%

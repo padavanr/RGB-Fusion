@@ -40,8 +40,20 @@ def _envelope(theta, fps, extended=False, *, cc=False):
         d = np.abs(np.arange(s.start, s.stop) - i) / radius
         value = theta[i]*(1.-d*d*(3.-2.*d))
         result[s] = np.where(np.abs(value) > np.abs(result[s]), value, result[s])
-    if np.max(np.abs(np.diff(result)), initial=0.)*fps > np.deg2rad(76.):
-        return np.zeros_like(result)
+    unsafe = np.abs(np.diff(result))*fps > np.deg2rad(76.)
+    if unsafe.any():
+        if extended:
+            # The caller retries the original smaller-angle solve for all
+            # requests if an experimental larger-angle pass is unsafe.
+            return np.zeros_like(result)
+        # A conflicting bend can invalidate its whole ease, but not another
+        # contact separated by an exact return to the original pose. Test
+        # both boundary steps too; dropping a whole island at zero cannot
+        # introduce a new jerk in a surviving island.
+        islands = np.flatnonzero(np.diff(np.r_[False, result != 0., False])).reshape(-1, 2)
+        for start, end in islands:
+            if unsafe[max(0, start-1):end].any():
+                result[start:end] = 0.
     return result
 
 

@@ -101,7 +101,7 @@ def check_alignment(template):
     return dict(template, base_identity=camera.base_identity(), files=stamps)
 
 
-def cuda_device():
+def cuda_device(component="MAMMA"):
     import torch
 
     if not torch.cuda.is_available():
@@ -109,8 +109,11 @@ def cuda_device():
     actual = list(torch.cuda.get_device_capability())
     if actual != ARCH:
         raise UnsupportedGPU(
-            "This copy requires GPU compute capability 12.0. Detected "
-            + ".".join(map(str, actual)) + ". Rebuild MAMMA for this GPU."
+            f"This prebuilt {component} component requires GPU compute capability 12.0. Detected "
+            + ".".join(map(str, actual)) + (". For MAMMA on a compatible NVIDIA GPU, close Fusion and run the standard Setup_MAMMA.cmd to build for your detected device. "
+            "For other NVIDIA cards, Setup_MAMMA.cmd builds for the detected device. "
+            "These source builds require CUDA Toolkit 12.8 and VS 2022; GPU kernel validation is required."
+            if component == "MAMMA" else ". Verify the separate GeoCalib setup for automatic camera alignment.")
         )
     return torch
 
@@ -131,7 +134,7 @@ def probe_alignment():
     activate(ROOT, "flow")
     folder = local(ROOT, read(SETUP / "portable-alignment.json")["folder"])
     sys.path.insert(0, str(folder))
-    torch = cuda_device()
+    torch = cuda_device("GeoCalib alignment")
     import kornia
     import kornia_rs
     import geocalib

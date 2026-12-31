@@ -173,17 +173,25 @@ def identity(project,stage):
     if 'adapter' in code:
         from .resource_cache import lens_digest
         code['adapter'] = lens_digest(code['adapter'])
+        if stage == 'flowhmr' and code['adapter'] == 'fde3a178149295ce123a7f81d93a3dbbde7f2ec976229e2773636b00b87e0fcb':
+            # Weight residency/retry changes only; learned model, FP32 math,
+            # full feature channels, seed, ODE count and output schema match
+            # the previous decoder. Preserve previously committed predictions.
+            code['adapter'] = 'b261fb72ba97dbff1478b61ca6f7f2bebae42da4a858c825a08e52137d4e088e'
     from .motion_fps import ORIGINAL, saved_mode
     native=saved_mode(state)==ORIGINAL
     if stage in ('flow_features','flowhmr'):
         if native:
             code['motion_fps.py']=sha256(ROOT/'mocap/motion_fps.py')
         else:
-            # These exact revisions only introduce a separate Original FPS branch.
+            # These exact revisions differ only in the separate Original FPS path.
             compatible={
                 '85cc5b407499303cb92ff36077d403691a8176c0324086466c5a9c18ed3f7ee6':
                 'b83371f5e3728a176771c18e42f282bfb8e1b81ca9d623c528aaf6cc3a6f5624',
                 '8164ae89a8ee83c9ee81e6e3fc2a64aa69b4df95f44695e2efec69483476174a':
+                '11164f85046c4548f58bc74298b34e1f01b6b4b33309b314f4307d7a37b72a1b',
+                # Corrected native-rate decoder; the ordinary 30 fps path is unchanged.
+                'b261fb72ba97dbff1478b61ca6f7f2bebae42da4a858c825a08e52137d4e088e':
                 '11164f85046c4548f58bc74298b34e1f01b6b4b33309b314f4307d7a37b72a1b',
             }
             code['adapter']=compatible.get(code['adapter'],code['adapter'])
@@ -422,37 +430,58 @@ def infer(project,emit):
     from flowhmr.core.bodymodels.smpl_skeleton import SMPLSkeleton
     from .models import BY_KEY
     checkpoint=BY_KEY['flowhmr'].path
-    from .motion_fps import ORIGINAL, first_second, saved_mode, saved_rate
+    from .motion_fps import first_second
     state=json.loads((project/'project.json').read_text(encoding='utf-8'))
-    timing={'fps':float(saved_rate(state))} if saved_mode(state)==ORIGINAL else {}
     tokens=load_tensor(project/'flow_tokens.pt');n=len(tokens)
     if tokens.shape!=(n,3072) or not torch.isfinite(tokens).all():raise ValueError('Invalid cached SAM features; rerun feature extraction.')
     with np.load(project/'flow_camera.npz',allow_pickle=False) as data:rt=torch.from_numpy(data['camera_RT_yup'].copy())
     if tuple(rt.shape)!=(n,4,4):raise ValueError('Camera and body frame counts differ')
-    from .model_session import acquire,model_key
-    def build():
-        config=load_yaml(str(BY_KEY['flow_config'].path))
-        if timing:
-            config['train_pipeline_args']['fps']=timing['fps']
-        config['network_module_args'].update(attention_backend='query_batched',attention_query_chunk_size=256)
-        pipeline=build_pipeline(config,device='cuda',ckpt=str(checkpoint),validation_steps=20)
-        weights=load_tensor(checkpoint)
-        weights=weights.get('model_state_dict',weights.get('state_dict',weights))
-        if any(name not in weights or tuple(weights[name].shape)!=tuple(value.shape) for name,value in pipeline.named_parameters()):
-            raise ValueError('FlowHMR checkpoint is missing required learned parameters. Repair its checkpoint and configuration.')
-        return pipeline
-    pipeline=acquire(model_key('flowhmr',checkpoint,BY_KEY['flow_config'].path,**timing),build)
-    if timing and not math.isclose(float(pipeline.fps),timing['fps'],abs_tol=1e-9):
-        raise ValueError('FlowHMR did not adopt the Original FPS frame rate.')
-    emit('info',message='FlowHMR attention: query batches of 256; FP32, full temporal context, 20 ODE steps.')
-    emit('progress',current=0,total=20,message='FlowHMR: integrate 20 ODE steps')
+    from .model_session import acquire,model_key,release
+    from .memory_mode import run as memory_run
     from .flow_camera import relative_camera
-    with torch.inference_mode():
-        output=pipeline.generate(feature=build_feature_dict(tokens,relative_camera(rt),torch.device('cuda')),seeds=[0],length=n,cfg_scale=1.0)
-    output={key:value.detach().cpu() if isinstance(value,torch.Tensor) else value for key,value in output.items()}
-    validate_motion(output,n)
+    from .gpu_offload import BlockOffload
+
+    def generate(low_memory):
+        def build():
+            # Root velocities are learned at the model's training cadence, independently of the
+            # selected clip timeline. Retain the checkpoint configuration for Original FPS too.
+            config=load_yaml(str(BY_KEY['flow_config'].path))
+            config['network_module_args'].update(attention_backend='query_batched',attention_query_chunk_size=256)
+            pipeline=build_pipeline(config,device='cpu' if low_memory else 'cuda',
+                                    ckpt=str(checkpoint),validation_steps=20)
+            weights=load_tensor(checkpoint)
+            weights=weights.get('model_state_dict',weights.get('state_dict',weights))
+            if any(name not in weights or tuple(weights[name].shape)!=tuple(value.shape) for name,value in pipeline.named_parameters()):
+                raise ValueError('FlowHMR checkpoint is missing required learned parameters. Repair its checkpoint and configuration.')
+            del weights
+            if low_memory:
+                # The pinned transformer calls double_blocks, single_blocks and
+                # refiner.blocks one by one. Keep those FP32 weights in RAM
+                # between forwards, not the activations or any joint on CPU.
+                pipeline._mocap_offload=BlockOffload(pipeline,torch.device('cuda'))
+            return pipeline
+
+        pipeline=acquire(model_key('flowhmr',checkpoint,BY_KEY['flow_config'].path,low_memory=low_memory),build)
+        try:
+            emit('info',message='FlowHMR attention: query batches of 256; FP32, full temporal context, 20 ODE steps.')
+            if low_memory:
+                emit('info',message='FlowHMR Low Memory: transformer weights offloaded to RAM; all 52 joints and both hand feature streams retained, inference remains CUDA.')
+            emit('progress',current=0,total=20,message='FlowHMR: integrate 20 ODE steps')
+            with torch.inference_mode():
+                output=pipeline.generate(feature=build_feature_dict(tokens,relative_camera(rt),torch.device('cuda')),
+                                         seeds=[0],length=n,cfg_scale=1.0)
+            output={key:value.detach().cpu() if isinstance(value,torch.Tensor) else value for key,value in output.items()}
+            validate_motion(output,n)
+            return output
+        finally:
+            release(pipeline)
+
+    # A full resident checkpoint plus activation headroom needs more memory
+    # than a single block. Both routes use the same generator, seeds, 20 ODE
+    # steps and the complete 3072-channel body/left/right conditioning.
+    output=memory_run('FlowHMR generation',generate,3.0,emit)
     save_tensor(project/'flow_prediction.pt',output)  # untouched official prediction
-    del pipeline;gc.collect();torch.cuda.empty_cache()
+    gc.collect();torch.cuda.empty_cache()
     from .flow_hamer import enabled as hamer_enabled,refine as refine_hands
     if hamer_enabled(project):
         output=refine_hands(project,output,emit)

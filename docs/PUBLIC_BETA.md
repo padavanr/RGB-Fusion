@@ -8,9 +8,9 @@ RGB Fusion takes a video through capture, character preview and FBX export on on
 
 ## Windows package
 
-**[Install RGB Fusion 5.1.6](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.6/RGB.Fusion.Update.exe)** · [Release notes and checksums](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.6) · [Update guide](FUSION_UPDATES.md#for-users)
+**[Install RGB Fusion 5.1.7](https://github.com/padavanr/RGB-Fusion/releases/download/v5.1.7/RGB.Fusion.Update.exe)** · [Release notes and checksums](https://github.com/padavanr/RGB-Fusion/releases/tag/v5.1.7) · [Update guide](FUSION_UPDATES.md#for-users)
 
-If you already extracted 5.0.0, use the update above. The archive and standalone download tool below are the original **5.0.0 base**. New users can download the same base from the update window. After extraction, apply 5.1.6 to that folder.
+If you already extracted 5.0.0, use the update above. The archive and standalone download tool below are the original **5.0.0 base**. New users can download the same base from the update window. After extraction, apply 5.1.7 to that folder.
 
 ### Original offline archive
 
@@ -43,7 +43,7 @@ Open `RGB Fusion\RGB Fusion.exe` next to `Start here.txt` and `App`. The first l
 
 ## Known issues
 
-MAMMA ships with native modules for NVIDIA compute capability **12.0**. On other GPU architectures, this package supports single-camera capture. Check `App\.setup\offline-status.json` for `mamma_verified` and `App\.setup\offline-mamma.log` for the GPU check.
+The offline package ships MAMMA binaries for CC 12.0. For compatible NVIDIA architectures, use the standard `Setup_MAMMA.cmd` source setup, which builds and verifies the current device. Single-camera capture is independent of MAMMA. Check `App\.setup\offline-status.json` for `mamma_verified` and `App\.setup\offline-mamma.log` for the GPU check.
 
 Hands can open when gloves or wraps obscure the fingers. Hand and sleeve intersections remain on a custom character. Single-camera depth and jump height can drift, especially with moving footage. Check the timeline when importing a fractional-rate FBX.
 

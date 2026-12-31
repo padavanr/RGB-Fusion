@@ -22,6 +22,41 @@ def assign_hands(boxes,confidence,classes,wrists,actor):
     return result,valid,scores
 
 
+def encode_crops(entries, hamer, compressor, captured, batch_limit, torch, np):
+    """Retry image encoding without retaining a failed full-batch upload or hook output."""
+    from .compute_policy import retry_cuda
+    limit=batch_limit
+    def resize(size):
+        nonlocal limit
+        limit=size
+    def predict(size):
+        outputs=[]
+        for first in range(0,len(entries),size):
+            captured.clear()
+            try:
+                # The CPU crops remain available for retry. Transfer only the
+                # slice being encoded, inside the OOM boundary.
+                images=torch.from_numpy(np.stack([e[4]['img'] for e in entries[first:first+size]])).cuda()
+                prediction=hamer({'img':images})
+                feature=captured[-1].flatten(2).transpose(1,2)
+                compressed=compressor(feature[None]).squeeze(0).cpu().numpy()
+                camera=prediction['pred_cam'].cpu().numpy()
+                points=prediction['pred_keypoints_3d'].cpu().numpy()
+                count=len(images)
+                if (compressed.shape!=(count,512) or camera.shape!=(count,3) or points.shape!=(count,21,3)
+                        or not all(np.isfinite(value).all() for value in (compressed,camera,points))):
+                    raise ValueError('HandFlow crop encoding returned incomplete or invalid hand observations.')
+                outputs.extend(zip(compressed,camera,points))
+                del prediction, feature, images
+            finally:
+                # A backbone hook may run before a downstream OOM. Do not
+                # keep its activation alive in the retry cleanup scope.
+                captured.clear()
+        return outputs
+    predictions=retry_cuda(predict,min(batch_limit,len(entries)),resize)
+    return predictions,limit
+
+
 def infer(project,emit,n):
     import cv2,numpy as np,torch
     from .engines import activate
@@ -86,17 +121,8 @@ def infer(project,emit,n):
     free,_=torch.cuda.mem_get_info();batch_limit=8 if free>3*1024**3 else 1
     pending=[]
     def execute(entries):
-        images=torch.from_numpy(np.stack([e[4]['img'] for e in entries])).cuda()
-        def predict(size):
-            outputs=[]
-            for first in range(0,len(entries),size):
-                captured.clear();prediction=hamer({'img':images[first:first+size]})
-                feature=captured[-1].flatten(2).transpose(1,2)
-                compressed=compressor(feature[None]).squeeze(0).cpu().numpy()
-                outputs.extend([(compressed[k],prediction['pred_cam'][k].cpu().numpy(),prediction['pred_keypoints_3d'][k].cpu().numpy()) for k in range(len(compressed))])
-                captured.clear();del prediction
-            return outputs
-        predictions=retry_cuda(predict,min(batch_limit,len(entries)),lambda size:None)
+        nonlocal batch_limit
+        predictions,batch_limit=encode_crops(entries,hamer,compressor,captured,batch_limit,torch,np)
         for (i,side,H,W,item),(token,pc,points) in zip(entries,predictions):
             tokens[i,side]=token;center=item['box_center'];size=float(item['box_size']);scale=256/size
             cx=(float(K[0,2])-center[0])*scale+128;cy=(float(K[1,2])-center[1])*scale+128

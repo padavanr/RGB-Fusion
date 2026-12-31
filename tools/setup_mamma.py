@@ -24,6 +24,7 @@ from installer import engine
 from installer.mamma_adapters import adapt_engine,adapt_sdf
 from tools.pinned_download import download as download_package
 from tools.session_lock import app_lock
+from tools.mamma_cuda_arch import RTX_TARGETS, check_sass, targets
 from tools.support_components import download,extract
 from mocap.storage import atomic_json
 
@@ -58,6 +59,8 @@ def identity(root=ROOT):
 
 def compiler():
     cuda=Path(os.environ.get('CUDA_PATH_V12_8',r'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8'))
+    if not (cuda/'bin/nvcc.exe').is_file() and (ROOT/'.setup/cuda-12.8/bin/nvcc.exe').is_file():
+        cuda=ROOT/'.setup/cuda-12.8'
     if not (cuda/'bin/nvcc.exe').is_file():
         raise RuntimeError('MAMMA native setup needs NVIDIA CUDA Toolkit 12.8 (including nvcc). See docs/MAMMA.md. The NVIDIA driver alone does not include this compiler.')
     vswhere=Path(os.environ.get('ProgramFiles(x86)',r'C:\Program Files (x86)'))/'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -112,6 +115,7 @@ def setup(args):
     uv=ROOT/'.setup/bootstrap-git/uv.exe'
     if not uv.is_file() or engine.sha(uv)!=lock['uv_sha256']:
         raise RuntimeError('Run install.cmd first to prepare the verified setup helper.')
+    profile=getattr(args,'cuda_profile','device')
     with app_lock(ROOT):
         tag=identity();dest=ROOT/'runtime_mamma'/tag[:20]
         configuration=ROOT/'.setup/mamma-runtime.json'
@@ -125,8 +129,11 @@ def setup(args):
         if (dest/'ready.json').is_file():
             try:
                 from mocap.mamma_runtime import configure
+                if profile=='rtx30-40-50':
+                    check_sass(dest/'Lib/site-packages',RTX_TARGETS)
                 report=verify(dest,lock)
-                configure(dest/'python.exe',dest/'engine',managed_id=tag)
+                targets(report['cuda_device_arch'],profile)
+                configure(dest/'python.exe',dest/'engine',managed_id=tag,verified_arch=report['cuda_device_arch'])
                 print('Verified MAMMA runtime retained. Models and projects were not changed.',flush=True)
                 return report
             except Exception as error:print('Existing MAMMA generation needs repair: '+str(error),flush=True)
@@ -164,18 +171,19 @@ def setup(args):
             os.replace(sources/'mamma',stage/'engine')
             cap=subprocess.run([str(py),'-I','-X','utf8','-c',"import torch;assert torch.cuda.is_available();print('.'.join(map(str,torch.cuda.get_device_capability())))"],
                 capture_output=True,text=True,encoding='utf-8',errors='replace',check=True,creationflags=0x08000000).stdout.strip()
-            if not __import__('re').fullmatch(r'\d+\.\d+',cap):raise ValueError('Invalid CUDA architecture.')
+            archs=targets(cap,profile)
             build=stage/'build-native.cmd'
             lines=['@echo off','setlocal DisableDelayedExpansion','chcp 65001 >nul','call '+quoted(vc),'if errorlevel 1 exit /b 1',
-                'set "CUDA_HOME='+str(cuda).replace('%','%%')+'"','set "TORCH_CUDA_ARCH_LIST='+cap+'"',
+                'set "CUDA_HOME='+str(cuda).replace('%','%%')+'"','set "TORCH_CUDA_ARCH_LIST='+';'.join(archs)+'"',
                 'set "MAX_JOBS=2"','set "DISTUTILS_USE_SDK=1"','set "MSSdk=1"','set "FORCE_CUDA=1"',
                 'set "SAM2_BUILD_ALLOW_ERRORS=0"','set "SAM2_BUILD_CUDA=1"']
             for name in ('sam2','sdf'):
                 lines+=[' '.join(quoted(x) for x in [uv,'pip','install','--python',py,'--target',target,'--no-deps','--no-build-isolation',
                         '--no-index','--offline','--no-cache','--link-mode','copy',sources/name]),'if errorlevel 1 exit /b 1']
             lines+=['exit /b 0'];build.write_text('\n'.join(lines)+'\n',encoding='utf-8')
-            print('MAMMA: compiling native SAM 2 and SDF for this GPU (SM '+cap+'). See .setup/logs/mamma-native.log.',flush=True)
+            print('MAMMA: compiling native SAM 2 and SDF for CUDA target(s) '+', '.join(archs)+'. See .setup/logs/mamma-native.log.',flush=True)
             run_step([os.environ.get('COMSPEC','cmd.exe'),'/d','/c',str(build)],ROOT,None,logs/'mamma-native.log')
+            compiled=check_sass(target,archs)
             engine.prune_runtime(stage)
             report=verify(stage,lock)
             # Keep installations immutable. Publish the runtime pointer only after
@@ -185,9 +193,11 @@ def setup(args):
             promoted=dest
             report=verify(dest,lock)
             from mocap.mamma_runtime import configure
-            report.update(runtime_id=tag,cuda_arch=cap,installed_bytes=sum(p.stat().st_size for p in dest.rglob('*') if p.is_file()))
+            if cap!=report['cuda_device_arch']:
+                raise RuntimeError('Device changed during native CUDA verification.')
+            report.update(runtime_id=tag,cuda_arch=cap,built_cuda_arches=list(archs),native_sass=compiled,installed_bytes=sum(p.stat().st_size for p in dest.rglob('*') if p.is_file()))
             atomic_json(dest/'ready.json',report)
-            configure(dest/'python.exe',dest/'engine',managed_id=tag)
+            configure(dest/'python.exe',dest/'engine',managed_id=tag,verified_arch=report['cuda_device_arch'])
             committed=True
             try:atomic_json(setup/'mamma-install-report.json',report)
             except OSError:print('MAMMA is ready; the optional disk-size report could not be saved.',flush=True)
@@ -208,6 +218,8 @@ def verify(folder,lock):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cuda-profile',choices=('device','rtx30-40-50'),default='device',
+        help='Compile for the detected GPU (default), or build SM86/SM89/SM120 cubins locally. The current GPU must still pass actual native kernel tests.')
     parser.add_argument('--accept-licenses',action='store_true',required=True,
         help='I reviewed the MAMMA, pytorch_sdf, SAM 2 and dependency licenses; restricted software is installed locally for permitted use.')
     try:setup(parser.parse_args())
